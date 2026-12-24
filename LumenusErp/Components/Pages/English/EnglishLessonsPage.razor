@@ -3,73 +3,55 @@
 @rendermode @(new InteractiveServerRenderMode(prerender: false))
 @inherits EnglishPageBase
 @inject EnglishLessonService Lessons
+@inject IJSRuntime JS
 
-<PageTitle>@(IsTeacher ? "Уроки" : "Мои уроки") — English Studio</PageTitle>
-
-<EsHeading Title="@(IsTeacher ? "Библиотека уроков" : "Мои уроки")"
-           Text="@(IsTeacher ? "Уроки, черновики и опубликованные юниты для ваших учеников." : "Твоя программа: шаг за шагом к свободному английскому.")">
-    @if (IsTeacher)
-    {
-        <a href="english/lessons/new" class="es-btn"><i class="bi bi-plus-lg"></i> Создать урок</a>
-    }
+<PageTitle>Библиотека уроков — English Studio</PageTitle>
+<div class="@(IsTeacher ? "es-library-page" : "")" @onclick="CloseMenus">
+<EsHeading Title="@(IsTeacher ? "Библиотека уроков" : "Мои уроки")" Text="@(IsTeacher ? "Организуйте материалы по папкам, темам и уровням." : "Твоя программа обучения.")">
+ @if(IsTeacher){<a href="english/lessons/new" class="es-btn"><i class="bi bi-plus-lg"></i> Создать урок</a>}
 </EsHeading>
-
-<div class="es-toolbar">
-    <label class="es-search">
-        <i class="bi bi-search" aria-hidden="true"></i>
-        <input class="form-control" placeholder="Найти…" aria-label="Поиск урока" @bind="query" @bind:event="oninput" />
-    </label>
-    <div class="es-seg">
-        @foreach (var f in IsTeacher ? TeacherFilters : StudentFilters)
-        {
-            <button type="button" class="@(filter == f ? "active" : "")" @onclick="() => filter = f">@f</button>
-        }
-    </div>
+<label class="es-library-search"><i class="bi bi-search"></i><input placeholder="Поиск по названию, теме и описанию…" @bind="query" @bind:event="oninput" /></label>
+<div class="es-library-filters">
+ @Filter("Статус", StatusOptions, statuses)
+ @Filter("Уровень", Levels, levels)
+ @Filter("Тема", Topics, topics)
+ @if(IsTeacher){@Filter("Теги", library.Tags.Select(x=>x.Name), tagNames)}
+ @if(HasFilters){<button class="es-filter-clear" @onclick="ClearFilters">Сбросить</button>}
+ <span class="es-library-count">@Shown.Count из @all.Count</span>
 </div>
+@if(!Loaded){<p class="es-muted">Загрузка…</p>}
+else if(!IsTeacher){<div class="es-lesson-grid">@foreach(var l in Shown){<EsLessonCard Card="l" Href="@($"english/lessons/{l.Lesson.Id}")" ShowProgress="true" />}</div>}
+else{
+<div class="es-library-workspace">
+ <aside class="es-folder-panel" @ondragover:preventDefault @ondrop="()=>DropLesson(null)">
+  <div class="es-folder-title"><strong>Папки</strong><button title="Новая папка" @onclick="BeginFolder"><i class="bi bi-folder-plus"></i></button></div>
+  @if(addingFolder){<div class="es-folder-edit"><input autofocus placeholder="Название папки" @bind="folderName" @onkeydown="FolderKey"/><button @onclick="SaveFolder">OK</button></div>}
+  <button class="es-folder-row @(selectedFolder is null&&!showArchive?"active":"")" @onclick="()=>SelectFolder(null)"><i class="bi bi-collection"></i><span>Все уроки</span><b>@all.Count(x=>!x.Lesson.Archived)</b></button>
+  @foreach(var node in FlatFolders){var f=node.Item;<div class="es-folder-row-wrap" style="padding-left:@(node.Depth*14)px" draggable="true" @ondragstart="()=>draggedFolder=f.Id" @ondragover:preventDefault @ondrop="()=>DropFolder(f.Id)">
+   @if(editingFolder==f.Id){<div class="es-folder-edit"><input @bind="folderName" @onkeydown="FolderKey"/><button @onclick="SaveFolder">OK</button></div>}
+   else{<button class="es-folder-row @(selectedFolder==f.Id&&!showArchive?"active":"")" @onclick="()=>SelectFolder(f.Id)"><i class="bi @(f.Pinned?"bi-pin-angle-fill":"bi-folder")"></i><span>@f.Name</span><b>@CountIn(f.Id)</b></button><button class="es-folder-more" @onclick:stopPropagation @onclick="()=>folderMenu=folderMenu==f.Id?null:f.Id"><i class="bi bi-three-dots"></i></button>
+    @if(folderMenu==f.Id){<div class="es-popover es-folder-menu" @onclick:stopPropagation><button @onclick="()=>TogglePin(f)"><i class="bi bi-pin"></i> @(f.Pinned?"Открепить":"Закрепить")</button><button @onclick="()=>BeginSubfolder(f.Id)"><i class="bi bi-folder-plus"></i> Подпапка</button><button @onclick="()=>BeginRename(f)"><i class="bi bi-pencil"></i> Переименовать</button><button class="danger" @onclick="()=>DeleteFolder(f.Id)"><i class="bi bi-trash"></i> Удалить</button></div>}}
+  </div>}
+  <button class="es-folder-row @(showArchive?"active":"")" @onclick="OpenArchive"><i class="bi bi-archive"></i><span>Архив</span><b>@all.Count(x=>x.Lesson.Archived)</b></button>
+ </aside>
+ <section class="es-lesson-list" @ondragover:preventDefault @ondrop="()=>DropLesson(selectedFolder)">
+  <div class="es-list-head"><span>Урок</span><span>Тема</span><span>Уровень</span><span>Создан</span><span>Время</span><span></span></div>
+  @if(Shown.Count==0){<EsEmpty Text="В этой папке уроков пока нет."/>}
+  @foreach(var c in Shown){var l=c.Lesson;<div class="es-lesson-list-row" draggable="true" @ondragstart="()=>draggedLesson=l.Id" @oncontextmenu:preventDefault @oncontextmenu="()=>OpenMenu(l)"><a class="es-list-lesson" href="@($"english/lessons/{l.Id}")"><strong>@l.Title</strong><small>@l.Summary</small><span class="es-list-tags">@foreach(var t in TagsFor(l)){<i style="--tag:@t.Color">#@t.Name</i>}</span></a><span>@Blank(l.Topic)</span><span>@Blank(l.Level)</span><span>@l.CreatedAt.ToLocalTime().ToString("dd.MM.yyyy")</span><span>@l.DurationMinutes мин</span><button class="es-row-menu" @onclick:stopPropagation @onclick="()=>OpenMenu(l)"><i class="bi bi-three-dots-vertical"></i></button></div>}
+ </section>
+</div>}
+</div>
+@if(menuLesson is not null){<div class="es-popover es-lesson-menu" @onclick:stopPropagation><strong>@menuLesson.Title</strong><span class="es-menu-label">Теги</span>@foreach(var t in library.Tags){<label class="es-tag-choice"><input type="checkbox" checked="@HasTag(menuLesson,t.Id)" @onchange="e=>ToggleLessonTag(t.Id,(bool)e.Value!)"/><i style="--tag:@t.Color"></i>@t.Name</label>}<button @onclick="OpenTagEditor"><i class="bi bi-tags"></i> Управление тегами</button><button @onclick="ToggleArchive"><i class="bi bi-archive"></i> @(menuLesson.Archived?"Вернуть из архива":"Перенести в архив")</button><button class="danger" @onclick="DeleteLesson"><i class="bi bi-trash"></i> Удалить урок</button></div>}
+@if(editTags){<div class="es-modal-backdrop" @onclick="()=>editTags=false"><div class="es-tag-editor" @onclick:stopPropagation><div class="es-folder-title"><strong>Теги уроков</strong><button @onclick="()=>editTags=false"><i class="bi bi-x-lg"></i></button></div>@foreach(var t in library.Tags){<div class="es-tag-edit-row"><input type="color" value="@t.Color" @onchange="e=>ChangeTagColor(t.Id,e.Value?.ToString()??t.Color)"/><input value="@t.Name" @onchange="e=>ChangeTagName(t.Id,e.Value?.ToString()??t.Name)"/><button @onclick="()=>DeleteTag(t.Id)"><i class="bi bi-trash"></i></button></div>}<div class="es-tag-edit-row"><input type="color" @bind="newTagColor"/><input placeholder="Новый тег" @bind="newTagName"/><button @onclick="AddTag"><i class="bi bi-plus-lg"></i></button></div></div></div>}
 
-@if (!Loaded)
-{
-    <p class="es-muted">Загрузка…</p>
-}
-else if (Shown.Count == 0)
-{
-    <div class="es-panel">
-        <EsEmpty Text="@(all.Count == 0 ? (IsTeacher ? "Уроков пока нет — создайте первый." : "Преподаватель ещё не опубликовал уроки.") : "Ничего не найдено.")" />
-    </div>
-}
-else
-{
-    <div class="es-lesson-grid">
-        @foreach (var l in Shown)
-        {
-            <EsLessonCard Card="l" Href="@($"english/lessons/{l.Lesson.Id}")" ShowProgress="!IsTeacher" />
-        }
-    </div>
-}
-
-@code {
-    private static readonly string[] StudentFilters = ["Все", "В процессе", "Завершённые", "Не начаты"];
-    private static readonly string[] TeacherFilters = ["Все", "Опубликованные", "Черновики"];
-
-    private List<EnglishLessonCard> all = new();
-    private string query = "";
-    private string filter = "Все";
-
-    private List<EnglishLessonCard> Shown => all
-        .Where(l => (l.Lesson.Title + " " + l.Lesson.Summary + " " + l.Lesson.Topic).Contains(query.Trim(), StringComparison.OrdinalIgnoreCase))
-        .Where(l => filter switch
-        {
-            "В процессе" => l.Percent > 0 && !l.Completed,
-            "Завершённые" => l.Completed,
-            "Не начаты" => l.Percent == 0,
-            "Опубликованные" => l.Lesson.Published,
-            "Черновики" => !l.Lesson.Published,
-            _ => true,
-        })
-        .ToList();
-
-    protected override async Task LoadAsync()
-    {
-        all = IsTeacher ? await Lessons.ListForTeacherAsync(UserId) : await Lessons.ListForStudentAsync(UserId);
-    }
+@code{
+ List<EnglishLessonCard> all=[]; LessonLibrary library=new([],[]); string query="",folderName="",newTagName="",newTagColor="#6f9b72"; HashSet<string> statuses=[],levels=[],topics=[],tagNames=[]; Guid? selectedFolder,draggedLesson,draggedFolder,folderMenu,editingFolder,newFolderParent; bool showArchive,addingFolder,editTags; EnglishLesson? menuLesson;
+ IEnumerable<string> StatusOptions=>IsTeacher?["Опубликован","Черновик","Архив"]:["В процессе","Завершён","Не начат"]; IEnumerable<string> Levels=>all.Select(x=>x.Lesson.Level).Where(x=>x.Length>0).Distinct().Order(); IEnumerable<string> Topics=>all.Select(x=>x.Lesson.Topic).Where(x=>x.Length>0).Distinct().Order(); bool HasFilters=>statuses.Count+levels.Count+topics.Count+tagNames.Count>0;
+ RenderFragment Filter(string title,IEnumerable<string> options,HashSet<string> selected)=>b=>{var n=0;b.OpenElement(n++,"details");b.AddAttribute(n++,"class","es-filter-menu");b.OpenElement(n++,"summary");b.AddContent(n++,title+(selected.Count>0?$" · {selected.Count}":""));b.CloseElement();b.OpenElement(n++,"div");foreach(var o in options){b.OpenElement(n++,"label");b.OpenElement(n++,"input");b.AddAttribute(n++,"type","checkbox");b.AddAttribute(n++,"checked",selected.Contains(o));b.AddAttribute(n++,"onchange",EventCallback.Factory.Create<ChangeEventArgs>(this,e=>{if((bool)e.Value!)selected.Add(o);else selected.Remove(o);StateHasChanged();}));b.CloseElement();b.AddContent(n++,o);b.CloseElement();}b.CloseElement();b.CloseElement();};
+ List<(LessonFolder Item,int Depth)> FlatFolders{get{var r=new List<(LessonFolder,int)>();Add(null,0);return r;void Add(Guid? p,int d){foreach(var f in library.Folders.Where(x=>x.ParentId==p).OrderByDescending(x=>x.Pinned).ThenBy(x=>x.Order)){r.Add((f,d));Add(f.Id,d+1);}}}}
+ List<EnglishLessonCard> Shown=>all.Where(x=>showArchive?x.Lesson.Archived:!x.Lesson.Archived&&(selectedFolder is null||x.Lesson.LibraryFolderId==selectedFolder)).Where(Matches).ToList(); bool Matches(EnglishLessonCard x){var l=x.Lesson;if(!$"{l.Title} {l.Summary} {l.Topic} {l.Level}".Contains(query.Trim(),StringComparison.OrdinalIgnoreCase))return false;if(levels.Count>0&&!levels.Contains(l.Level)||topics.Count>0&&!topics.Contains(l.Topic)||tagNames.Count>0&&!TagsFor(l).Any(t=>tagNames.Contains(t.Name)))return false;return statuses.Count==0||statuses.Any(s=>s switch{"Опубликован"=>l.Published&&!l.Archived,"Черновик"=>!l.Published&&!l.Archived,"Архив"=>l.Archived,"В процессе"=>x.Percent>0&&!x.Completed,"Завершён"=>x.Completed,"Не начат"=>x.Percent==0,_=>false});}
+ protected override async Task LoadAsync(){all=IsTeacher?await Lessons.ListForTeacherAsync(UserId):await Lessons.ListForStudentAsync(UserId);if(IsTeacher)library=await Lessons.GetLibraryAsync(UserId);} void ClearFilters(){statuses.Clear();levels.Clear();topics.Clear();tagNames.Clear();} void SelectFolder(Guid? id){selectedFolder=id;showArchive=false;CloseMenus();}void OpenArchive(){showArchive=true;selectedFolder=null;CloseMenus();}int CountIn(Guid id)=>all.Count(x=>!x.Lesson.Archived&&x.Lesson.LibraryFolderId==id);
+ void BeginFolder(){addingFolder=true;newFolderParent=null;folderName="";}void BeginSubfolder(Guid id){addingFolder=true;newFolderParent=id;folderName="";folderMenu=null;}void BeginRename(LessonFolder f){editingFolder=f.Id;folderName=f.Name;folderMenu=null;}async Task FolderKey(KeyboardEventArgs e){if(e.Key=="Enter")await SaveFolder();if(e.Key=="Escape"){addingFolder=false;editingFolder=null;}}async Task SaveFolder(){var name=folderName.Trim();if(name.Length==0)return;if(editingFolder is Guid id){var i=library.Folders.FindIndex(x=>x.Id==id);library.Folders[i]=library.Folders[i] with{Name=name};}else library.Folders.Add(new(Guid.NewGuid(),newFolderParent,name,false,library.Folders.Count));addingFolder=false;editingFolder=null;await SaveLibrary();}async Task TogglePin(LessonFolder f){var i=library.Folders.FindIndex(x=>x.Id==f.Id);library.Folders[i]=f with{Pinned=!f.Pinned};folderMenu=null;await SaveLibrary();}
+ bool Descends(LessonFolder f,Guid id){var p=f.ParentId;while(p is Guid x){if(x==id)return true;p=library.Folders.FirstOrDefault(y=>y.Id==x)?.ParentId;}return false;}async Task DeleteFolder(Guid id){foreach(var c in all.Where(x=>x.Lesson.LibraryFolderId==id))await MoveLesson(c.Lesson,null);library.Folders.RemoveAll(x=>x.Id==id||Descends(x,id));if(selectedFolder==id)selectedFolder=null;await SaveLibrary();}async Task DropLesson(Guid? folder){if(draggedLesson is Guid id&&all.FirstOrDefault(x=>x.Lesson.Id==id)?.Lesson is{}l)await MoveLesson(l,folder);draggedLesson=null;}async Task MoveLesson(EnglishLesson l,Guid? folder){l.LibraryFolderId=folder;await Lessons.UpdateLibraryMetaAsync(UserId,l.Id,folder,EnglishLessonService.TagIds(l),l.Archived);}async Task DropFolder(Guid parent){if(draggedFolder is not Guid id||id==parent)return;var target=library.Folders.First(x=>x.Id==parent);if(!Descends(target,id)){var i=library.Folders.FindIndex(x=>x.Id==id);library.Folders[i]=library.Folders[i] with{ParentId=parent};await SaveLibrary();}draggedFolder=null;}
+ void OpenMenu(EnglishLesson l)=>menuLesson=menuLesson?.Id==l.Id?null:l;IEnumerable<LessonTag> TagsFor(EnglishLesson l){var ids=EnglishLessonService.TagIds(l);return library.Tags.Where(x=>ids.Contains(x.Id));}bool HasTag(EnglishLesson l,Guid id)=>EnglishLessonService.TagIds(l).Contains(id);async Task ToggleLessonTag(Guid id,bool on){if(menuLesson is null)return;var ids=EnglishLessonService.TagIds(menuLesson);if(on)ids.Add(id);else ids.Remove(id);menuLesson.LibraryTagIds=string.Join(',',ids);await Lessons.UpdateLibraryMetaAsync(UserId,menuLesson.Id,menuLesson.LibraryFolderId,ids,menuLesson.Archived);}void OpenTagEditor(){editTags=true;menuLesson=null;}async Task AddTag(){if(newTagName.Trim().Length==0)return;library.Tags.Add(new(Guid.NewGuid(),newTagName.Trim(),newTagColor));newTagName="";await SaveLibrary();}async Task ChangeTagName(Guid id,string v){var i=library.Tags.FindIndex(x=>x.Id==id);library.Tags[i]=library.Tags[i] with{Name=v};await SaveLibrary();}async Task ChangeTagColor(Guid id,string v){var i=library.Tags.FindIndex(x=>x.Id==id);library.Tags[i]=library.Tags[i] with{Color=v};await SaveLibrary();}async Task DeleteTag(Guid id){library.Tags.RemoveAll(x=>x.Id==id);foreach(var c in all.Where(x=>HasTag(x.Lesson,id))){var ids=EnglishLessonService.TagIds(c.Lesson);ids.Remove(id);c.Lesson.LibraryTagIds=string.Join(',',ids);await Lessons.UpdateLibraryMetaAsync(UserId,c.Lesson.Id,c.Lesson.LibraryFolderId,ids,c.Lesson.Archived);}await SaveLibrary();}async Task ToggleArchive(){if(menuLesson is null)return;menuLesson.Archived=!menuLesson.Archived;await Lessons.UpdateLibraryMetaAsync(UserId,menuLesson.Id,menuLesson.LibraryFolderId,EnglishLessonService.TagIds(menuLesson),menuLesson.Archived);menuLesson=null;}async Task DeleteLesson(){if(menuLesson is null)return;var id=menuLesson.Id;if(await JS.InvokeAsync<bool>("confirm",$"Удалить урок «{menuLesson.Title}» без возможности восстановления?")){await Lessons.DeleteAsync(UserId,id);all.RemoveAll(x=>x.Lesson.Id==id);}menuLesson=null;}Task SaveLibrary()=>Lessons.SaveLibraryAsync(UserId,library);void CloseMenus(){folderMenu=null;menuLesson=null;}static string Blank(string s)=>s.Length==0?"—":s;
 }

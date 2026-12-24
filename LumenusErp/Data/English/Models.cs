@@ -122,9 +122,21 @@ public class EnglishLesson
     /// <summary>Порядок в библиотеке: номер юнита.</summary>
     public int Order { get; set; }
     public bool Published { get; set; }
+    public Guid? LibraryFolderId { get; set; }
+    public bool Archived { get; set; }
+    public string LibraryTagIds { get; set; } = "";
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
     public List<EnglishLessonBlock> Blocks { get; set; } = new();
+}
+
+/// <summary>Настройки учительской библиотеки уроков: папки и цветные теги в JSON.</summary>
+public class EnglishLessonLibrary
+{
+    public string TeacherId { get; set; } = "";
+    public string FoldersJson { get; set; } = "[]";
+    public string TagsJson { get; set; } = "[]";
+    public DateTime UpdatedAt { get; set; }
 }
 
 /// <summary>Блок урока. Type — подпись блока (Теория, Новые слова, Примеры…); в «Примерах» каждая строка озвучивается.</summary>

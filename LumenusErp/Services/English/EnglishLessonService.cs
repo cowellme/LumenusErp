@@ -1,10 +1,14 @@
 using LumenusErp.Data;
 using Microsoft.EntityFrameworkCore;
+using System.Text.Json;
 
 namespace LumenusErp.Services.English;
 
 /// <summary>Урок в списке с прогрессом текущего ученика (у преподавателя прогресс 0).</summary>
 public record EnglishLessonCard(EnglishLesson Lesson, int Unit, int Percent, bool Completed);
+public record LessonFolder(Guid Id, Guid? ParentId, string Name, bool Pinned, int Order);
+public record LessonTag(Guid Id, string Name, string Color);
+public record LessonLibrary(List<LessonFolder> Folders, List<LessonTag> Tags);
 
 /// <summary>
 /// Учебные программы, уроки с блоками и прохождение уроков учениками.
@@ -67,6 +71,56 @@ public class EnglishLessonService(IDbContextFactory<ApplicationDbContext> dbFact
             .ToListAsync(ct);
         return lessons.Select((l, i) => new EnglishLessonCard(l, i + 1, 0, false)).ToList();
     }
+
+    public async Task<LessonLibrary> GetLibraryAsync(string teacherId, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var state = await db.EnglishLessonLibraries.AsNoTracking().FirstOrDefaultAsync(x => x.TeacherId == teacherId, ct);
+        if (state is null) return new([], []);
+        return new(Deserialize<List<LessonFolder>>(state.FoldersJson) ?? [], Deserialize<List<LessonTag>>(state.TagsJson) ?? []);
+    }
+
+    public async Task SaveLibraryAsync(string teacherId, LessonLibrary library, CancellationToken ct = default)
+    {
+        var folders = library.Folders.Take(200).Select((x, i) => x with { Name = EnglishRoles.Clip(x.Name, 100), Order = i }).Where(x => x.Name.Length > 0).ToList();
+        var tags = library.Tags.Take(100).Select(x => x with { Name = EnglishRoles.Clip(x.Name, 50), Color = NormalizeColor(x.Color) }).Where(x => x.Name.Length > 0).ToList();
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var state = await db.EnglishLessonLibraries.FirstOrDefaultAsync(x => x.TeacherId == teacherId, ct);
+        if (state is null)
+        {
+            state = new EnglishLessonLibrary { TeacherId = teacherId };
+            db.EnglishLessonLibraries.Add(state);
+        }
+        state.FoldersJson = JsonSerializer.Serialize(folders);
+        state.TagsJson = JsonSerializer.Serialize(tags);
+        state.UpdatedAt = DateTime.UtcNow;
+        await db.SaveChangesAsync(ct);
+    }
+
+    public async Task<bool> UpdateLibraryMetaAsync(string teacherId, Guid lessonId, Guid? folderId, IEnumerable<Guid> tagIds, bool archived, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var lesson = await db.EnglishLessons.FirstOrDefaultAsync(x => x.Id == lessonId && x.TeacherId == teacherId, ct);
+        if (lesson is null) return false;
+        lesson.LibraryFolderId = folderId;
+        lesson.LibraryTagIds = string.Join(',', tagIds.Distinct().Take(30));
+        lesson.Archived = archived;
+        lesson.UpdatedAt = DateTime.UtcNow;
+        await db.SaveChangesAsync(ct);
+        return true;
+    }
+
+    public static HashSet<Guid> TagIds(EnglishLesson lesson) => lesson.LibraryTagIds
+        .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+        .Select(x => Guid.TryParse(x, out var id) ? id : Guid.Empty).Where(x => x != Guid.Empty).ToHashSet();
+
+    private static T? Deserialize<T>(string json)
+    {
+        try { return JsonSerializer.Deserialize<T>(json); }
+        catch (JsonException) { return default; }
+    }
+
+    private static string NormalizeColor(string color) => color is { Length: 7 } && color[0] == '#' && color[1..].All(Uri.IsHexDigit) ? color : "#6f9b72";
 
     /// <summary>Опубликованные уроки преподавателя ученика с его прогрессом.</summary>
     public async Task<List<EnglishLessonCard>> ListForStudentAsync(string studentId, CancellationToken ct = default)

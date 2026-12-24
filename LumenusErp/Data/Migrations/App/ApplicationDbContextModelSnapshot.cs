@@ -554,6 +554,9 @@ namespace LumenusErp.Data.Migrations.App
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<bool>("Archived")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("Color")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -569,6 +572,14 @@ namespace LumenusErp.Data.Migrations.App
                         .IsRequired()
                         .HasMaxLength(50)
                         .HasColumnType("character varying(50)");
+
+                    b.Property<Guid?>("LibraryFolderId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("LibraryTagIds")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
 
                     b.Property<int>("Order")
                         .HasColumnType("integer");
@@ -647,6 +658,29 @@ namespace LumenusErp.Data.Migrations.App
                     b.HasIndex("LessonId", "Order");
 
                     b.ToTable("EnglishLessonBlocks");
+                });
+
+            modelBuilder.Entity("LumenusErp.Data.EnglishLessonLibrary", b =>
+                {
+                    b.Property<string>("TeacherId")
+                        .HasColumnType("text");
+
+                    b.Property<string>("FoldersJson")
+                        .IsRequired()
+                        .HasMaxLength(20000)
+                        .HasColumnType("character varying(20000)");
+
+                    b.Property<string>("TagsJson")
+                        .IsRequired()
+                        .HasMaxLength(10000)
+                        .HasColumnType("character varying(10000)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.HasKey("TeacherId");
+
+                    b.ToTable("EnglishLessonLibraries");
                 });
 
             modelBuilder.Entity("LumenusErp.Data.EnglishLessonProgress", b =>
@@ -1636,6 +1670,15 @@ namespace LumenusErp.Data.Migrations.App
                         .IsRequired();
 
                     b.Navigation("Lesson");
+                });
+
+            modelBuilder.Entity("LumenusErp.Data.EnglishLessonLibrary", b =>
+                {
+                    b.HasOne("LumenusErp.Data.ApplicationUser", null)
+                        .WithOne()
+                        .HasForeignKey("LumenusErp.Data.EnglishLessonLibrary", "TeacherId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("LumenusErp.Data.EnglishLessonProgress", b =>

@@ -23,6 +23,7 @@ namespace LumenusErp.Data
         public DbSet<EnglishGroupMember> EnglishGroupMembers => Set<EnglishGroupMember>();
         public DbSet<EnglishProgram> EnglishPrograms => Set<EnglishProgram>();
         public DbSet<EnglishLesson> EnglishLessons => Set<EnglishLesson>();
+        public DbSet<EnglishLessonLibrary> EnglishLessonLibraries => Set<EnglishLessonLibrary>();
         public DbSet<EnglishLessonBlock> EnglishLessonBlocks => Set<EnglishLessonBlock>();
         public DbSet<EnglishLessonProgress> EnglishLessonProgress => Set<EnglishLessonProgress>();
         public DbSet<EnglishTest> EnglishTests => Set<EnglishTest>();
@@ -198,6 +199,15 @@ namespace LumenusErp.Data
                 e.Property(l => l.Level).HasMaxLength(50);
                 e.Property(l => l.Color).HasMaxLength(20);
                 e.Property(l => l.VideoUrl).HasMaxLength(1000);
+                e.Property(l => l.LibraryTagIds).HasMaxLength(2000);
+            });
+
+            builder.Entity<EnglishLessonLibrary>(e =>
+            {
+                e.HasKey(x => x.TeacherId);
+                e.HasOne<ApplicationUser>().WithOne().HasForeignKey<EnglishLessonLibrary>(x => x.TeacherId).OnDelete(DeleteBehavior.Cascade);
+                e.Property(x => x.FoldersJson).HasMaxLength(20000);
+                e.Property(x => x.TagsJson).HasMaxLength(10000);
             });
 
             builder.Entity<EnglishLessonBlock>(e =>
