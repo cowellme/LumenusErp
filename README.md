@@ -13,4 +13,4 @@
 
 Для существующего контейнера Nginx добавьте в .env переменные COMPOSE_FILE=docker-compose.yml:compose.nginx.yml и NGINX_NETWORK с именем сети прокси. Подключите deploy/lumenus.conf в контексте http Nginx. В этом режиме приложение доступно через прокси.
 
-Тома pgdata, appkeys и uploads содержат базу, ключи защиты данных и фотографии уроков. Сохраняйте их при обновлении. Отправка писем для сброса паролей пока не подключена.
+Тома pgdata, appkeys и uploads содержат базу, ключи защиты данных и фотографии уроков. Сохраняйте их при обновлении. Для восстановления пароля задайте PUBLIC_ORIGIN с адресом сайта по HTTPS, SMTP_HOST, SMTP_PORT, SMTP_FROM и данные авторизации SMTP_USER, SMTP_PASSWORD. Сервер должен поддерживать STARTTLS.

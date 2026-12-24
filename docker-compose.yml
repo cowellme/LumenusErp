@@ -30,6 +30,12 @@ services:
       Media__MaxBytes: ${MEDIA_MAX_BYTES:-10485760}
       DisableHttpsRedirection: "true"
       English__AllowTeacherSignup: ${ALLOW_TEACHER_SIGNUP:-false}
+      Mail__Host: ${SMTP_HOST:-}
+      Mail__Port: ${SMTP_PORT:-587}
+      Mail__User: ${SMTP_USER:-}
+      Mail__Password: ${SMTP_PASSWORD:-}
+      Mail__From: ${SMTP_FROM:-}
+      Mail__PublicOrigin: ${PUBLIC_ORIGIN:-}
     volumes:
       - appkeys:/app/keys
       - uploads:/app/uploads
