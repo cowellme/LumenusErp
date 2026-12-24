@@ -53,12 +53,42 @@ public class EnglishProgressService(IDbContextFactory<ApplicationDbContext> dbFa
         if (profile is not null) profile.LastActivityAt = now;
     }
 
-    /// <summary>Отметка «Знаю» на карточке слова.</summary>
-    public async Task LogWordReviewAsync(string studentId, CancellationToken ct = default)
+    private const string Correct = "dictation-correct", Missed = "dictation-missed";
+
+    public async Task<(int Correct, int Total)> DictationStatsAsync(string studentId, CancellationToken ct = default)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var counts = await db.EnglishActivities
+            .Where(a => a.StudentId == studentId && (a.Kind == Correct || a.Kind == Missed))
+            .GroupBy(a => a.Kind).Select(g => new { Kind = g.Key, Count = g.Count() })
+            .ToDictionaryAsync(g => g.Kind, g => g.Count, ct);
+        return (counts.GetValueOrDefault(Correct), counts.Values.Sum());
+    }
+
+    // Null means the word was deleted while this exercise was open.
+    public async Task<bool?> CheckDictationAsync(string studentId, Guid wordId, string answer, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var word = await db.EnglishWords.Where(w => w.Id == wordId && w.StudentId == studentId)
+            .Select(w => w.Word).SingleOrDefaultAsync(ct);
+        if (word is null) return null;
+        var correct = string.Equals(answer.Trim(), word.Trim(), StringComparison.OrdinalIgnoreCase);
+        await LogAsync(db, studentId, correct ? Correct : Missed, WordMinutes, correct ? WordXp : 0, ct);
+        await db.SaveChangesAsync(ct);
+        return correct;
+    }
+
+    public async Task<bool> LearnWordAsync(string studentId, Guid wordId, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        var changed = await db.EnglishWords.Where(w => w.StudentId == studentId && w.Id == wordId && !w.Learned)
+            .ExecuteUpdateAsync(set => set.SetProperty(w => w.Learned, true), ct);
+        if (changed == 0) return false;
         await LogAsync(db, studentId, EnglishActivity.KindWords, WordMinutes, WordXp, ct);
         await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        return true;
     }
 
     public async Task<EnglishStudentStats> GetStatsAsync(string studentId, CancellationToken ct = default)

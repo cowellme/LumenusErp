@@ -102,8 +102,8 @@ else
         </button>
         <div class="es-btn-row justify-content-center">
             <button type="button" class="es-btn es-btn--secondary" data-es-speak="@w.Word"><i class="bi bi-volume-up"></i> Произнести</button>
-            <button type="button" class="es-btn es-btn--secondary" @onclick="() => Next(false)">Повторить позже</button>
-            <button type="button" class="es-btn" @onclick="() => KnowAsync(w)">Знаю</button>
+            <button type="button" class="es-btn es-btn--secondary" disabled="@saving" @onclick="() => Next(false)">Повторить позже</button>
+            <button type="button" class="es-btn" disabled="@saving" @onclick="() => KnowAsync(w)">Знаю</button>
         </div>
     </div>
 }
@@ -188,9 +188,18 @@ else
         flipped = false;
     }
 
+    private bool saving;
+
     private async Task KnowAsync(EnglishWord w)
     {
-        await Progress.LogWordReviewAsync(UserId);
-        Next(true);
+        if (saving || cardIndex >= deck.Count || deck[cardIndex].Id != w.Id) return;
+        saving = true;
+        try
+        {
+            await Progress.LearnWordAsync(UserId, w.Id);
+            w.Learned = true;
+            if (cardIndex < deck.Count && deck[cardIndex].Id == w.Id) Next(true);
+        }
+        finally { saving = false; }
     }
 }

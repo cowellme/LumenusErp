@@ -3,6 +3,7 @@
 @rendermode @(new InteractiveServerRenderMode(prerender: false))
 @inherits EnglishPageBase
 @inject EnglishLibraryService Library
+@inject EnglishProgressService Progress
 
 <PageTitle>Практика — English Studio</PageTitle>
 
@@ -27,6 +28,11 @@ else
 
     <div class="es-panel">
         <h2>Аудирование: диктант</h2>
+        <EsMessages Error="@Error" />
+        @if (total > 0)
+        {
+            <p class="es-muted">За всё время правильно @correct из @total</p>
+        }
         @if (dictation.Count == 0)
         {
             <EsEmpty Icon="bi-headphones" Text="Добавь слова в словарь — и здесь появится диктант из них." />
@@ -44,10 +50,10 @@ else
                 <button type="button" class="es-btn es-btn--secondary" data-es-speak="@w.Word"><i class="bi bi-volume-up"></i> Прослушать</button>
             </div>
             <div class="d-flex gap-2 flex-wrap">
-                <input class="form-control" style="max-width:320px" @bind="dictAnswer" @bind:event="oninput" disabled="@dictChecked" placeholder="Напиши, что услышал" />
+                <input class="form-control" style="max-width:320px" @bind="dictAnswer" @bind:event="oninput" maxlength="200" disabled="@(dictChecked || saving)" placeholder="Напиши, что услышал" />
                 @if (!dictChecked)
                 {
-                    <button type="button" class="es-btn" disabled="@string.IsNullOrWhiteSpace(dictAnswer)" @onclick="Check">Проверить</button>
+                    <button type="button" class="es-btn" disabled="@(saving || string.IsNullOrWhiteSpace(dictAnswer))" @onclick="Check">Проверить</button>
                 }
                 else
                 {
@@ -56,8 +62,8 @@ else
             </div>
             @if (dictChecked)
             {
-                <div class="es-answer @(IsRight(w) ? "correct" : "incorrect") mt-3">
-                    <b>@(IsRight(w) ? "Верно!" : "Почти")</b>
+                <div class="es-answer @(right ? "correct" : "incorrect") mt-3">
+                    <b>@(right ? "Верно!" : "Почти")</b>
                     <p>@w.Word — @w.Translation</p>
                 </div>
             }
@@ -83,6 +89,7 @@ else
 
     protected override async Task LoadAsync()
     {
+        (correct, total) = await Progress.DictationStatsAsync(UserId);
         words = await Library.ListWordsAsync(UserId);
         StartDictation();
     }
@@ -95,16 +102,34 @@ else
         dictChecked = false;
     }
 
-    private bool IsRight(EnglishWord w) => string.Equals(dictAnswer.Trim(), w.Word.Trim(), StringComparison.OrdinalIgnoreCase);
+    private int correct, total;
+    private bool saving, right;
 
-    private void Check()
+    private async Task Check()
     {
-        dictChecked = true;
-        if (IsRight(dictation[dictIndex])) dictCorrect++;
+        if (saving || dictChecked || dictIndex >= dictation.Count || string.IsNullOrWhiteSpace(dictAnswer)) return;
+        saving = true;
+        ClearMessages();
+        try
+        {
+            var result = await Progress.CheckDictationAsync(UserId, dictation[dictIndex].Id, dictAnswer);
+            if (result is null)
+            {
+                Error = "Слово удалено из словаря. Диктант обновлён.";
+                await LoadAsync();
+                return;
+            }
+            right = result.Value;
+            dictChecked = true;
+            total++;
+            if (right) { dictCorrect++; correct++; }
+        }
+        finally { saving = false; }
     }
 
     private void NextWord()
     {
+        if (!dictChecked) return;
         dictIndex++;
         dictAnswer = "";
         dictChecked = false;
