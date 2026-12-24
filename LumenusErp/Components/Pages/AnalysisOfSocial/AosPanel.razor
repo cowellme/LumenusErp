@@ -66,7 +66,7 @@
                            placeholder="Введите имя..."
                            @bind="searchName"
                            @bind:event="oninput"
-                           @bind:after="OnSearchChanged" />
+                           @bind:after="ApplyFilters" />
                 </div>
                 <div class="col-md-6">
                     <label class="font-monospace small fw-bold text-muted text-uppercase mb-2">Рейтинг (0–5)</label>
@@ -77,7 +77,7 @@
                                min="0" max="5"
                                @bind="filterRate"
                                @bind:event="oninput"
-                               @bind:after="OnRateChanged" />
+                               @bind:after="ApplyFilters" />
                         <button class="btn btn-outline-dark rounded-1 border-2 w-50 fw-bold ms-3"
                                 type="button"
                                 @onclick="ClearAll">
@@ -98,7 +98,7 @@
                         <div class="col-md-6 col-lg-4">
                             <div class="border border-2 @rateClass p-3 h-100">
                                 <p class="font-monospace small fw-bold text-muted text-uppercase mb-2">
-                                    @blogger.Social.Value.ToString()
+                                    @(blogger.Social?.ToString() ?? "Не указана")
                                 </p>
                                 <p class="fw-bold mb-1">
                                     <a href="@blogger.Url" class="text-dark text-decoration-none" target="_blank">
@@ -131,9 +131,9 @@
     private List<Blogger> bloggers = new List<Blogger>();
     private bool isNewBlogger;
     private string import = string.Empty;
-    private string filterRate = "0";
+    private string filterRate = "";
     private string searchName = "";
-    private string searchSocial = "Все";
+    private List<Blogger> allBloggers = new();
 
     protected override async Task OnInitializedAsync()
     {
@@ -142,8 +142,8 @@
 
     private async Task LoadData()
     {
-        bloggers = await AosDbContext.Bloggers.ToListAsync();
-        var dd = bloggers;
+        allBloggers = await AosDbContext.Bloggers.ToListAsync();
+        ApplyFilters();
     }
 
     private void ToggleNewBlogger()
@@ -176,48 +176,20 @@
         _ => "risk-none"
     };
     
-    private async Task OnSearchChanged()
+    private void ApplyFilters()
     {
-        if (string.IsNullOrWhiteSpace(searchName))
-        {
-            await LoadData();
-        }
-        else
-        {
-            var query = searchName.Trim();
-
-            bloggers = bloggers
-                .Where(b => b.Name.Contains(query, StringComparison.OrdinalIgnoreCase))
-                .ToList();
-        }
-
-        await InvokeAsync(StateHasChanged);
+        var query = searchName.Trim();
+        var hasRate = int.TryParse(filterRate, out var rate);
+        bloggers = allBloggers.Where(b =>
+            (!hasRate || b.Rate == rate) &&
+            (query.Length == 0 || b.Name?.Contains(query, StringComparison.OrdinalIgnoreCase) == true))
+            .ToList();
     }
 
-    private async Task OnRateChanged()
-    {
-        if (string.IsNullOrWhiteSpace(filterRate))
-        {
-            await LoadData();
-        }
-        else
-        {
-            if(int.TryParse(filterRate, out var rate))
-            {
-                bloggers = bloggers
-                    .Where(b => b.Rate == rate)
-                    .ToList();
-            }
-        }
-
-        await InvokeAsync(StateHasChanged);
-    }
-    private async Task ClearAll()
+    private void ClearAll()
     {
         searchName = "";
-        filterRate = "0";
-        await LoadData();
-        await InvokeAsync(StateHasChanged);
-
+        filterRate = "";
+        ApplyFilters();
     }
 }
