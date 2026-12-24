@@ -1,0 +1,14 @@
+# Set COMPOSE_FILE=docker-compose.yml:compose.nginx.yml and NGINX_NETWORK
+# in .env when using an existing Docker Nginx proxy. Load deploy/lumenus.conf
+# in its http context. The database stays on the project network.
+services:
+  app:
+    ports: !reset []
+    networks:
+      default: {}
+      proxy:
+        aliases: [lumenus-erp]
+networks:
+  proxy:
+    external: true
+    name: ${NGINX_NETWORK:?set NGINX_NETWORK}
