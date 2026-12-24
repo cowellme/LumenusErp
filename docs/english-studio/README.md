@@ -1,8 +1,6 @@
-# English Studio — база знаний модуля
+# English Studio
 
-Образовательная платформа преподавателя английского и его учеников внутри LumenusErp.
-Тот же стек, что и у остального проекта: .NET 9, Blazor Server (Interactive Server), ASP.NET Core Identity,
-PostgreSQL через EF Core, деплой в Docker.
+Платформа для преподавателей английского и их учеников на Blazor Server, ASP.NET Core Identity и PostgreSQL.
 
 ## Роли и доступ
 
@@ -13,7 +11,7 @@ PostgreSQL через EF Core, деплой в Docker.
 
 - Ученик привязан к одному преподавателю: `EnglishProfile.TeacherId`.
 - Ученик регистрируется сам на `/english/login`, преподаватель добавляет его по e-mail на `/english/students`.
-- Регистрацию преподавателей можно закрыть: `English:AllowTeacherSignup = false` (по умолчанию `true`).
+- Регистрацию преподавателей можно закрыть: `English:AllowTeacherSignup = false` (в Docker по умолчанию `false`).
 - Пользователь без роли English, зашедший на `/english/*`, выбирает роль на той же странице входа («режим присоединения»).
 
 ## Маршруты
@@ -22,7 +20,7 @@ PostgreSQL через EF Core, деплой в Docker.
 
 | Путь | Назначение |
 |---|---|
-| `/english` | лендинг: о платформе, форматы, FAQ, заявка на пробный урок |
+| `/`, `/english` | лендинг: о платформе, форматы, FAQ, заявка на пробный урок |
 | `/english/login` | вход и регистрация с выбором роли (static SSR — нужен `HttpContext`) |
 
 Кабинет (`EnglishLayout`, `noindex`):
@@ -97,8 +95,3 @@ PostgreSQL через EF Core, деплой в Docker.
 
 Файлы кладутся туда и подключаются в разметке как `english/images/<имя>`.
 
-## Как запустить
-
-Как и весь проект: `docker compose up -d --build` (миграции применяются при старте).
-Локально без Docker нужен PostgreSQL и строки подключения `ConnectionStrings__DefaultConnection`
-и `ConnectionStrings__AosConnection`.
