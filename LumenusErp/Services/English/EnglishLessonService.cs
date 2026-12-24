@@ -151,7 +151,16 @@ public class EnglishLessonService(IDbContextFactory<ApplicationDbContext> dbFact
             .FirstOrDefaultAsync(l => l.Id == id, ct);
         if (lesson is null) return null;
         if (lesson.TeacherId == userId) return lesson;
-        return lesson.Published && await EnglishProfileService.IsStudentOfAsync(db, lesson.TeacherId, userId, ct) ? lesson : null;
+        if (!lesson.Published) return null;
+        var profile = await db.EnglishProfiles.AsNoTracking()
+            .FirstOrDefaultAsync(p => p.UserId == userId && p.TeacherId == lesson.TeacherId, ct);
+        if (profile is null) return null;
+        if (!profile.AllowRecordings)
+        {
+            lesson.VideoUrl = "";
+            lesson.PhotoMediaId = null;
+        }
+        return lesson;
     }
 
     /// <summary>Номер следующего юнита у преподавателя.</summary>
@@ -331,10 +340,10 @@ public class EnglishLessonService(IDbContextFactory<ApplicationDbContext> dbFact
 
     private static async Task<EnglishLessonProgress?> GetOrAddProgressAsync(ApplicationDbContext db, string studentId, Guid lessonId, CancellationToken ct)
     {
-        var p = await db.EnglishLessonProgress.FirstOrDefaultAsync(x => x.StudentId == studentId && x.LessonId == lessonId, ct);
-        if (p is not null) return p;
         var lesson = await db.EnglishLessons.AsNoTracking().FirstOrDefaultAsync(l => l.Id == lessonId && l.Published, ct);
         if (lesson is null || !await EnglishProfileService.IsStudentOfAsync(db, lesson.TeacherId, studentId, ct)) return null;
+        var p = await db.EnglishLessonProgress.FirstOrDefaultAsync(x => x.StudentId == studentId && x.LessonId == lessonId, ct);
+        if (p is not null) return p;
         p = new EnglishLessonProgress { StudentId = studentId, LessonId = lessonId, UpdatedAt = DateTime.UtcNow };
         db.EnglishLessonProgress.Add(p);
         return p;

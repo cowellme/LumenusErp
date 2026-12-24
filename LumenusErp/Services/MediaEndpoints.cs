@@ -9,6 +9,24 @@ public static class MediaEndpoints
 {
     public static void MapMediaEndpoints(this IEndpointRouteBuilder app)
     {
+        app.MapGet("/english/materials/{id:guid}/download", async (Guid id, HttpContext ctx,
+            IDbContextFactory<ApplicationDbContext> factory, CancellationToken ct) =>
+        {
+            var userId = ctx.User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (userId is null) return Results.Unauthorized();
+            await using var db = await factory.CreateDbContextAsync(ct);
+            var material = await db.EnglishMaterials.AsNoTracking().FirstOrDefaultAsync(m =>
+                m.Id == id && (m.TeacherId == userId || db.EnglishProfiles.Any(p =>
+                    p.UserId == userId && p.TeacherId == m.TeacherId && p.AllowDownloads)), ct);
+            if (material is null || material.Content.Length == 0) return Results.NotFound();
+
+            var text = material.Title + "\n\n" + material.Content;
+            if (material.Url.Length > 0) text += "\n\n" + material.Url;
+            ctx.Response.Headers.CacheControl = "private, no-store";
+            return Results.File(System.Text.Encoding.UTF8.GetBytes(text), "text/plain; charset=utf-8",
+                $"material-{id}.txt");
+        }).RequireAuthorization();
+
         app.MapGet("/media/{id:guid}", async (Guid id, HttpContext ctx, IDbContextFactory<ApplicationDbContext> factory, MediaService media) =>
         {
             await using var db = await factory.CreateDbContextAsync();
@@ -29,7 +47,7 @@ public static class MediaEndpoints
             var headers = ctx.Response.Headers;
             headers.XContentTypeOptions = "nosniff";
             headers.ContentSecurityPolicy = "default-src 'none'; sandbox";
-            headers.CacheControl = "private, max-age=3600";
+            headers.CacheControl = "private, no-store";
             return Results.File(path, file.ContentType);
         });
     }
@@ -43,6 +61,6 @@ public static class MediaEndpoints
             return false;
         }
         return await db.EnglishLessons.AnyAsync(l => l.PhotoMediaId == mediaId
-            && (l.TeacherId == userId || (l.Published && db.EnglishProfiles.Any(p => p.UserId == userId && p.TeacherId == l.TeacherId))));
+            && (l.TeacherId == userId || (l.Published && db.EnglishProfiles.Any(p => p.UserId == userId && p.TeacherId == l.TeacherId && p.AllowRecordings))));
     }
 }

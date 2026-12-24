@@ -88,7 +88,7 @@ else
             }
             @if (!string.IsNullOrEmpty(opened.Content) && (IsTeacher || Me.AllowDownloads))
             {
-                <a class="es-btn es-btn--secondary" href="@DownloadHref(opened)" download="@(opened.Title).txt"><i class="bi bi-download"></i> Скачать</a>
+                <a class="es-btn es-btn--secondary" href="english/materials/@opened.Id/download" data-enhance-nav="false" download="@(opened.Title).txt"><i class="bi bi-download"></i> Скачать</a>
             }
         </div>
     </EsModal>
@@ -160,9 +160,6 @@ else
     {
         0 => "bi-diagram-3", 1 => "bi-translate", 2 => "bi-play-circle", 3 => "bi-headphones", _ => "bi-book",
     };
-
-    private static string DownloadHref(EnglishMaterial m) =>
-        "data:text/plain;charset=utf-8;base64," + Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(m.Title + "\n\n" + m.Content + (m.Url.Length > 0 ? "\n\n" + m.Url : "")));
 
     private async Task ToggleAsync(Guid id)
     {
