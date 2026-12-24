@@ -12,7 +12,7 @@ public record EnglishCalendarItem(Guid? EventId, string Title, string Kind, Date
 public class EnglishScheduleService(IDbContextFactory<ApplicationDbContext> dbFactory)
 {
     /// <summary>События и дедлайны пользователя в интервале [fromUtc, toUtc).</summary>
-    public async Task<List<EnglishCalendarItem>> ListAsync(string userId, bool isTeacher, DateTime fromUtc, DateTime toUtc, CancellationToken ct = default)
+    public async Task<List<EnglishCalendarItem>> ListAsync(string userId, bool isTeacher, DateTime fromUtc, DateTime toUtc, CancellationToken ct = default, bool pendingOnly = false)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var items = new List<EnglishCalendarItem>();
@@ -47,7 +47,8 @@ public class EnglishScheduleService(IDbContextFactory<ApplicationDbContext> dbFa
             {
                 var due = await db.EnglishHomework.AsNoTracking()
                     .Where(h => h.TeacherId == teacherId && h.DueAt >= fromUtc && h.DueAt < toUtc
-                        && (h.GroupId == null || groups.Contains(h.GroupId.Value)))
+                        && (h.GroupId == null || groups.Contains(h.GroupId.Value))
+                        && (!pendingOnly || !db.EnglishSubmissions.Any(s => s.HomeworkId == h.Id && s.StudentId == userId)))
                     .ToListAsync(ct);
                 items.AddRange(due.Select(h => Deadline(h, "Домашнее задание")));
             }

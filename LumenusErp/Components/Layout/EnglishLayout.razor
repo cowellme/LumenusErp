@@ -4,6 +4,7 @@
 @inject AuthenticationStateProvider AuthProvider
 @inject NavigationManager Navigation
 @inject EnglishProfileService Profiles
+@inject EnglishScheduleService Schedule
 @inject EnglishHomeworkService Homework
 @inject EnglishMessageService Messages
 
@@ -79,6 +80,19 @@
                 </div>
             </header>
             <main class="es-page">
+                @if (reminders.Count > 0)
+                {
+                    <aside class="es-panel mb-3" aria-label="Напоминания">
+                        <strong><i class="bi bi-bell"></i> В ближайшие 24 часа</strong>
+                        @foreach (var item in reminders)
+                        {
+                            <div>
+                                <time>@EnglishRoles.ToLocal(item.StartsAt, zone).ToString("dd.MM HH:mm")</time>
+                                <a class="es-link" href="@(item.EventId is null ? "english/homework" : "english/calendar")">@item.Title</a>
+                            </div>
+                        }
+                    </aside>
+                }
                 @Body
             </main>
             <footer class="es-footer">
@@ -131,6 +145,8 @@
         ("english/profile", "Настройки", "bi-gear", false),
     ];
 
+    private List<EnglishCalendarItem> reminders = new();
+    private TimeZoneInfo zone = TimeZoneInfo.Utc;
     private bool isTeacher;
     private string displayName = "", email = "", initials = "";
     private int newSubmissions, unread;
@@ -142,6 +158,11 @@
         if (userId is null) return;
         isTeacher = state.User.IsInRole(EnglishRoles.Teacher);
         var profile = await Profiles.GetOrCreateAsync(userId);
+        zone = EnglishRoles.FindTimeZone(profile.TimeZone);
+        var now = DateTime.UtcNow;
+        reminders = profile.Reminders
+            ? await Schedule.ListAsync(userId, isTeacher, now, now.AddDays(1), pendingOnly: true)
+            : new();
         email = profile.User?.Email ?? "";
         displayName = profile.DisplayName;
         initials = EnglishText.Initials(displayName);
