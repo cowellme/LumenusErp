@@ -1,0 +1,53 @@
+@page "/status"
+@layout LumenusErp.Components.Layout.EnglishBareLayout
+@inject StudioDemo Demo
+<PageTitle>Статус проекта — English Studio</PageTitle>
+<NoIndex />
+<main class="container py-4">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <a href="/" class="es-brand"><span class="es-brand__mark">e.</span> English Studio</a>
+        <a class="es-link" href="/api/status">JSON ↗</a>
+    </div>
+    <EsHeading Eyebrow="English Studio" Title="Статус проекта" Text="Что доступно в студии и что предстоит сделать" />
+    @if (accounts.Count > 0)
+    {
+        <details class="es-panel mb-4">
+            <summary><b>Тестовые аккаунты · @accounts.Count</b></summary>
+            <p class="es-muted mt-3">Только для администратора. Откройте вход в приватном окне. Здесь указаны начальные пароли, после смены они не обновляются.</p>
+            <div class="es-table-wrap">
+                <table class="es-table">
+                    <thead><tr><th>Имя</th><th>Роль</th><th>Логин</th><th>Пароль</th><th>Преподаватель</th></tr></thead>
+                    <tbody>
+                    @foreach (var entry in accounts)
+                    {
+                        <tr><td>@entry.Name</td><td>@(entry.Role == EnglishRoles.Teacher ? "Преподаватель" : "Ученик")</td><td>@entry.Email</td><td><code>@entry.Password</code></td><td>@entry.Teacher</td></tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+            <a href="english/admin" class="es-link">В админ-панель</a>
+        </details>
+    }
+    <div class="es-grid-3">
+        @foreach (var section in Sections)
+        {
+            <section class="es-panel">
+                <span class="es-tag es-tone-@section.Tone">@section.Title</span>
+                @foreach (var line in section.Items) { <div class="es-row">@line</div> }
+            </section>
+        }
+    </div>
+    <a class="es-link d-inline-block mt-4" href="english/login">Войти в кабинет →</a>
+</main>
+@code {
+    [CascadingParameter] private HttpContext Context { get; set; } = default!;
+    private List<DemoLogin> accounts = new();
+    private static readonly (string Title, string Tone, string[] Items)[] Sections = [
+        ("Готово", "mint", StudioStatus.Ready), ("Частично готово", "peach", StudioStatus.Partial), ("В планах", "blue", StudioStatus.Planned)
+    ];
+    protected override async Task OnInitializedAsync()
+    {
+        Context.Response.Headers.CacheControl = "private, no-store";
+        if (Context.User.IsInRole(StudioService.Admin)) accounts = await Demo.ReadForAdmin(Context);
+    }
+}

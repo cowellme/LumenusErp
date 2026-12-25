@@ -114,6 +114,7 @@ app.MapPost("/Account/Logout", async (SignInManager<ApplicationUser> signIn, Htt
     await signIn.SignOutAsync();
     return Results.LocalRedirect("/");
 });
+app.MapGet("/api/status", () => Results.Ok(StudioStatus.Public));
 app.MapMediaEndpoints();
 app.MapStaticAssets();
 app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
