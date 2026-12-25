@@ -74,6 +74,10 @@
                 <a class="es-role-card" href="@Link("student", Mode)">
                     <i class="bi bi-mortarboard" aria-hidden="true"></i><strong>@(Mode == "register" ? "Я ученик" : "Войти как ученик")</strong>
                 </a>
+                @if (Mode == "login")
+                {
+                    <a class="es-role-card" href="english/login?role=parent"><i class="bi bi-people"></i><strong>Войти как родитель</strong></a>
+                }
                 @if (Mode != "register" || TeacherSignupAllowed)
                 {
                     <a class="es-role-card" href="@Link("teacher", Mode)">
@@ -92,7 +96,7 @@
             <p class="es-muted">@(Mode == "register" ? "Создайте аккаунт, чтобы открыть своё рабочее пространство." : "Введите почту и пароль, чтобы открыть своё рабочее пространство.")</p>
             <div class="es-selected-role">
                 <i class="bi @(Role == "teacher" ? "bi-person-video3" : "bi-mortarboard")" aria-hidden="true"></i>
-                <b>@(Role == "teacher" ? "Преподаватель" : "Ученик")</b>
+                <b>@(Role == "parent" ? "Родитель" : Role == "teacher" ? "Преподаватель" : "Ученик")</b>
                 <a href="@Link(null, Mode)">изменить</a>
             </div>
 
@@ -125,7 +129,10 @@
             </EditForm>
 
             <div class="es-auth__links">
-                <a href="@Link(Role, Mode == "register" ? "login" : "register")">@(Mode == "register" ? "Вход" : "Регистрация")</a>
+                @if (Role != "parent")
+                {
+                    <a href="@Link(Role, Mode == "register" ? "login" : "register")">@(Mode == "register" ? "Вход" : "Регистрация")</a>
+                }
                 <a href="Account/ForgotPassword">Забыли пароль?</a>
             </div>
         }
@@ -172,15 +179,16 @@
     private string PageHeading => JoinMode ? "Подключение к English Studio"
         : Role is null ? "Выберите роль"
         : Mode == "register" ? (Role == "teacher" ? "Регистрация преподавателя" : "Регистрация ученика")
-        : Role == "teacher" ? "Вход преподавателя" : "Вход ученика";
+        : Role == "parent" ? "Вход родителя" : Role == "teacher" ? "Вход преподавателя" : "Вход ученика";
 
     protected override async Task OnInitializedAsync()
     {
         Mode = Mode == "register" ? "register" : "login";
-        Role = Role is "student" or "teacher" ? Role : null;
+        Role = Role is "student" or "teacher" || Role == "parent" && Mode == "login" ? Role : null;
         if (Mode == "register" && Role == "teacher" && !TeacherSignupAllowed) Role = null;
 
         var user = HttpContext.User;
+        if (user.IsInRole(EnglishRoles.Parent)) RedirectManager.RedirectTo("english/family");
         if (user.Identity?.IsAuthenticated == true)
         {
             // Уже ученик/преподаватель — сразу в кабинет; иначе предлагаем выбрать роль
@@ -225,7 +233,7 @@
     private async Task SubmitAsync()
     {
         if (Role is null) return;
-        var roleName = Role == "teacher" ? EnglishRoles.Teacher : EnglishRoles.Student;
+        var roleName = Role == "parent" ? EnglishRoles.Parent : Role == "teacher" ? EnglishRoles.Teacher : EnglishRoles.Student;
         if (Mode == "register")
         {
             await RegisterAsync(roleName);
@@ -256,7 +264,7 @@
             return;
         }
         Logger.LogInformation("English Studio: вход {Role}", roleName);
-        RedirectManager.RedirectTo(SafeReturnUrl());
+        RedirectManager.RedirectTo(Role == "parent" ? "english/family" : SafeReturnUrl());
     }
 
     private async Task RegisterAsync(string roleName)

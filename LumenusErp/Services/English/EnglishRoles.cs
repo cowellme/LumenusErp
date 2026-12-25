@@ -4,12 +4,13 @@ namespace LumenusErp.Services.English;
 public static class EnglishRoles
 {
     public const string Teacher = "Teacher";
+    public const string Parent = "Parent";
     public const string Student = "Student";
 
     /// <summary>Для [Authorize(Roles = ...)]: страницы, общие для обеих ролей.</summary>
     public const string Any = Teacher + "," + Student;
 
-    public static readonly string[] All = [Teacher, Student];
+    public static readonly string[] All = [Teacher, Student, Parent];
 
     /// <summary>Часовой пояс по умолчанию, если в профиле пусто или неизвестный идентификатор.</summary>
     public const string DefaultTimeZone = "Europe/Moscow";

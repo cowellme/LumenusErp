@@ -1,0 +1,54 @@
+@page "/english/family"
+@layout LumenusErp.Components.Layout.EnglishBareLayout
+@attribute [Authorize(Roles = EnglishRoles.Parent)]
+@using Microsoft.EntityFrameworkCore
+@inject ApplicationDbContext Db
+@inject EnglishProgressService Progress
+@inject EnglishScheduleService Schedule
+<PageTitle>Семейный кабинет — English Studio</PageTitle>
+<NoIndex />
+<main class="container py-4">
+    <EsHeading Eyebrow="English Studio" Title="Семейный кабинет">
+        <a href="Account/Manage/ChangePassword" class="es-link">Сменить пароль</a>
+        <form action="Account/Logout" method="post"><AntiforgeryToken/><button class="es-btn">Выйти</button></form>
+    </EsHeading>
+    @if (children.Count == 0) { <EsEmpty Text="Попросите администратора привязать ученика к вашему аккаунту." /> }
+    @foreach (var c in children)
+    {
+        <section class="es-panel mb-4">
+            <h2>@c.Name</h2>
+            <div class="es-grid-4 mb-3">
+                <div class="es-stat"><strong>@c.Balance</strong><span>Занятий осталось</span></div>
+                <div class="es-stat"><strong>@c.Attended / @c.Missed</strong><span>Посещено / пропущено</span></div>
+                <div class="es-stat"><strong>@c.Stats.LessonsCompleted / @c.Stats.LessonsTotal</strong><span>Уроков пройдено</span></div>
+                <div class="es-stat"><strong>@c.Stats.AverageScore%</strong><span>Средний результат тестов</span></div>
+            </div>
+            <h3>На ближайшие две недели · @c.Zone.Id</h3>
+            @if (c.Items.Count == 0) { <p>Пока нет занятий и дедлайнов.</p> }
+            @foreach (var item in c.Items)
+            {
+                <div class="es-row">@EnglishText.DateAndTime(EnglishRoles.ToLocal(item.StartsAt,c.Zone)) · @item.Title</div>
+            }
+        </section>
+    }
+</main>
+@code {
+    [CascadingParameter] private HttpContext Context { get; set; } = default!;
+    private record Summary(string Name, int Balance, int Attended, int Missed, EnglishStudentStats Stats, TimeZoneInfo Zone, List<EnglishCalendarItem> Items);
+    private readonly List<Summary> children = new();
+    protected override async Task OnInitializedAsync()
+    {
+        Context.Response.Headers.CacheControl = "private, no-store";
+        var id = Context.User.FindFirstValue(ClaimTypes.NameIdentifier);
+        var pupils = await Db.EnglishProfiles.AsNoTracking().Include(p => p.User)
+            .Where(p => Db.Families.Any(f => f.ParentId == id && f.StudentId == p.UserId)).ToListAsync();
+        foreach (var p in pupils)
+        {
+            var entries = await Db.StudioEntries.Where(x => x.StudentId == p.UserId && x.VoidedAt == null).ToListAsync();
+            var items = await Schedule.ListAsync(p.UserId,false,DateTime.UtcNow,DateTime.UtcNow.AddDays(14),pendingOnly:true);
+            children.Add(new(p.DisplayName,entries.Sum(x => x.Delta),entries.Count(x => x.Kind=="attended"),
+                entries.Count(x => x.Kind=="missed"),await Progress.GetStatsAsync(p.UserId),EnglishRoles.FindTimeZone(p.TimeZone),
+                items.Where(x => !x.CanEdit).ToList()));
+        }
+    }
+}

@@ -73,7 +73,11 @@ builder.Services.AddSingleton<PasswordResetMail>();
 builder.Services.ConfigureApplicationCookie(options =>
 {
     options.LoginPath = "/english/login";
-    options.AccessDeniedPath = "/english/home";
+    options.Events.OnRedirectToAccessDenied = context =>
+    {
+        context.Response.Redirect(context.HttpContext.User.IsInRole(EnglishRoles.Parent) ? "/english/family" : "/english/home");
+        return Task.CompletedTask;
+    };
 });
 var app = builder.Build();
 
@@ -83,7 +87,7 @@ using (var scope = app.Services.CreateScope())
     var roleManager = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole>>();
     await dbContext.Database.MigrateAsync();
 
-    foreach (var role in new[] { EnglishRoles.Teacher, EnglishRoles.Student, StudioService.Admin })
+    foreach (var role in new[] { EnglishRoles.Teacher, EnglishRoles.Student, EnglishRoles.Parent, StudioService.Admin })
     {
         if (!await roleManager.RoleExistsAsync(role))
         {

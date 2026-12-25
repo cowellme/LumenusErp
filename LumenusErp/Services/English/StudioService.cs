@@ -32,6 +32,27 @@ public class StudioService(IDbContextFactory<ApplicationDbContext> factory, Auth
         if (!await Members(db, Admin).ContainsAsync(await Caller())) throw new UnauthorizedAccessException();
     }
 
+    public async Task<(Dictionary<string,string>,List<FamilyLink>)> Families()
+    {
+        await using var db = await factory.CreateDbContextAsync();
+        await RequireAdmin(db);
+        var ids = Members(db,EnglishRoles.Parent);
+        return (await db.Users.Where(u => ids.Contains(u.Id)).ToDictionaryAsync(u => u.Id,u => u.Email!),
+            await db.Families.AsNoTracking().ToListAsync());
+    }
+
+    public async Task<EnglishResult> Link(string parent, string student, bool add)
+    {
+        await using var db = await factory.CreateDbContextAsync();
+        await RequireAdmin(db);
+        if (!await Members(db,EnglishRoles.Parent).ContainsAsync(parent) ||
+            !await Members(db,EnglishRoles.Student).ContainsAsync(student)) return new("Проверьте роли.");
+        if (add)
+            await db.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO \"Families\" (\"ParentId\",\"StudentId\") VALUES ({parent},{student}) ON CONFLICT DO NOTHING");
+        else await db.Families.Where(f => f.ParentId == parent && f.StudentId == student).ExecuteDeleteAsync();
+        return EnglishResult.Success;
+    }
+
     public async Task<StudioOverview> Overview()
     {
         await using var db = await factory.CreateDbContextAsync();

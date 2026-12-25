@@ -19,6 +19,26 @@
         <a class="es-panel es-stat text-decoration-none" href="english/students#bookings"><strong>@data.OpenBookings</strong><span>Новых заявок ↗</span></a>
     </div>
     <EsMessages Notice="@Notice" />
+    <details class="es-panel mb-3">
+        <summary>Семейный доступ · @parents.Count</summary>
+        <p class="es-muted mt-2">Создайте аккаунт с ролью «Родитель». После привязки родитель увидит расписание, баланс и успеваемость ученика.</p>
+        <div class="es-form-grid">
+            <label class="es-field">Родитель<select class="form-select" @bind="parent"><option value="">Выберите родителя</option>
+                @foreach (var p in parents) { <option value="@p.Key">@p.Value</option> }
+            </select></label>
+            <label class="es-field">Ученик<select class="form-select" @bind="child"><option value="">Выберите ученика</option>
+                @foreach (var s in data.Students) { <option value="@s.Id">@s.Name · @s.Email</option> }
+            </select></label>
+        </div>
+        <button class="es-btn" disabled="@(busy || parent == "" || child == "")" @onclick="() => Link(parent, child, true)">Дать доступ</button>
+        @foreach (var link in links)
+        {
+            <div class="es-row flex-wrap">@parents.GetValueOrDefault(link.ParentId) → @data.Students.Find(x => x.Id == link.StudentId)?.Email
+                <button class="es-link" disabled="@busy" @onclick="() => Link(link.ParentId, link.StudentId, false)">Отозвать доступ</button>
+            </div>
+        }
+        <EsMessages Error="@(dialog ? null : Error)" />
+    </details>
     <div class="es-toolbar">
         <div class="es-seg">
             <button class="@(!teachers ? "active" : "")" @onclick="() => teachers = false">Ученики</button>
@@ -69,7 +89,7 @@
             <EsMessages Error="@Error" />
             @if (selected == null)
             {
-                <label class="es-field">Роль<select class="form-select" @bind="role"><option value="Student">Ученик</option><option value="Teacher">Преподаватель</option></select></label>
+                <label class="es-field">Роль<select class="form-select" @bind="role"><option value="Student">Ученик</option><option value="Teacher">Преподаватель</option><option value="Parent">Родитель</option></select></label>
                 <label class="es-field">Имя<input class="form-control" @bind="name" maxlength="100" /></label>
                 <label class="es-field">Почта<input class="form-control" type="email" @bind="email" autocomplete="off" /></label>
                 <label class="es-field">Пароль<input class="form-control" type="password" @bind="password" autocomplete="new-password" /></label>
@@ -95,7 +115,24 @@
     private IEnumerable<StudioPerson> Filtered => (teachers ? data!.Teachers : data!.Students)
         .Where(p => teachers || filter == "" || filter == p.TeacherId || filter == "empty" && p.Balance == 0 || filter == "free" && p.TeacherId == null)
         .Where(p => (p.Name + " " + p.Email).Contains(query.Trim(), StringComparison.OrdinalIgnoreCase));
-    protected override async Task LoadAsync() => data = await Studio.Overview();
+    private string parent = "", child = "";
+    private Dictionary<string,string> parents = new();
+    private List<FamilyLink> links = new();
+    protected override async Task LoadAsync()
+    {
+        data = await Studio.Overview();
+        (parents, links) = await Studio.Families();
+    }
+    private async Task Link(string p, string s, bool add)
+    {
+        if (busy) return;
+        busy = true;
+        try
+        {
+            if (Report(await Studio.Link(p,s,add), "Семейный доступ обновлён.")) await LoadAsync();
+        }
+        finally { busy = false; }
+    }
     private void ShowStudents(string id) { filter = id; query = ""; teachers = false; }
     private void Edit(StudioPerson p) { selected = p; next = p.TeacherId ?? ""; ClearMessages(); dialog = true; }
     private void NewUser() { selected = null; name = email = password = ""; role = teachers ? "Teacher" : "Student"; ClearMessages(); dialog = true; }
