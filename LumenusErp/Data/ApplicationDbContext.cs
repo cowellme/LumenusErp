@@ -10,6 +10,9 @@ namespace LumenusErp.Data
         public DbSet<MediaFile> MediaFiles => Set<MediaFile>();
 
         // English Studio
+        public DbSet<StudioSlot> Slots => Set<StudioSlot>();
+        public DbSet<FamilyLink> Families => Set<FamilyLink>();
+        public DbSet<StudioNotice> Notices => Set<StudioNotice>();
         public DbSet<StudioEntry> StudioEntries => Set<StudioEntry>();
         public DbSet<EnglishProfile> EnglishProfiles => Set<EnglishProfile>();
         public DbSet<EnglishGroup> EnglishGroups => Set<EnglishGroup>();
@@ -36,6 +39,13 @@ namespace LumenusErp.Data
         protected override void OnModelCreating(ModelBuilder builder)
         {
             base.OnModelCreating(builder);
+            builder.Entity<StudioSlot>().HasIndex(x => new { x.TeacherId, x.Start }).IsUnique();
+            builder.Entity<StudioSlot>().HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.TeacherId);
+            builder.Entity<StudioSlot>().HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.StudentId);
+            builder.Entity<FamilyLink>().HasKey(x => new { x.ParentId, x.StudentId });
+            builder.Entity<FamilyLink>().HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.StudentId);
+            builder.Entity<FamilyLink>().HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.ParentId);
+            builder.Entity<StudioNotice>().HasIndex(x => new { x.Recipient, x.Created });
             builder.Entity<StudioEntry>(e =>
             {
                 e.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.StudentId).OnDelete(DeleteBehavior.Restrict);

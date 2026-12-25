@@ -917,6 +917,21 @@ namespace LumenusErp.Data.Migrations
                     b.ToTable("EnglishWords");
                 });
 
+            modelBuilder.Entity("LumenusErp.Data.FamilyLink", b =>
+                {
+                    b.Property<string>("ParentId")
+                        .HasColumnType("text");
+
+                    b.Property<string>("StudentId")
+                        .HasColumnType("text");
+
+                    b.HasKey("ParentId", "StudentId");
+
+                    b.HasIndex("StudentId");
+
+                    b.ToTable("Families");
+                });
+
             modelBuilder.Entity("LumenusErp.Data.MediaFile", b =>
                 {
                     b.Property<Guid>("Id")
@@ -993,6 +1008,65 @@ namespace LumenusErp.Data.Migrations
                     b.HasIndex("StudentId", "Day");
 
                     b.ToTable("StudioEntries");
+                });
+
+            modelBuilder.Entity("LumenusErp.Data.StudioNotice", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("Created")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<string>("Recipient")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<bool>("Sent")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Recipient", "Created");
+
+                    b.ToTable("Notices");
+                });
+
+            modelBuilder.Entity("LumenusErp.Data.StudioSlot", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("End")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<DateTime>("Start")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<string>("StudentId")
+                        .HasColumnType("text");
+
+                    b.Property<string>("TeacherId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("StudentId");
+
+                    b.HasIndex("TeacherId", "Start")
+                        .IsUnique();
+
+                    b.ToTable("Slots");
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRole", b =>
@@ -1410,12 +1484,40 @@ namespace LumenusErp.Data.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("LumenusErp.Data.FamilyLink", b =>
+                {
+                    b.HasOne("LumenusErp.Data.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("ParentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("LumenusErp.Data.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("StudentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("LumenusErp.Data.StudioEntry", b =>
                 {
                     b.HasOne("LumenusErp.Data.ApplicationUser", null)
                         .WithMany()
                         .HasForeignKey("StudentId")
                         .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("LumenusErp.Data.StudioSlot", b =>
+                {
+                    b.HasOne("LumenusErp.Data.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("StudentId");
+
+                    b.HasOne("LumenusErp.Data.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("TeacherId")
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 
