@@ -1,0 +1,131 @@
+@page "/english/balance"
+@page "/english/balance/{StudentId}"
+@attribute [Authorize(Roles = EnglishRoles.Any)]
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inherits EnglishPageBase
+@inject StudioService Studio
+
+<PageTitle>Абонемент — English Studio</PageTitle>
+@if (!Loaded)
+{
+    <p>Загрузка…</p>
+}
+else if (account is null)
+{
+    <EsEmpty Text="Нет доступа к этой карточке." />
+}
+else
+{
+    <EsHeading Eyebrow="@account.Name" Title="Абонемент и посещаемость">
+        @if (account.Editable)
+        {
+            <button class="es-btn" @onclick='() => Open("pack")'>Добавить абонемент</button>
+            <button class="es-btn es-btn--secondary" @onclick='() => Open("attended")'>Отметить занятие</button>
+        }
+    </EsHeading>
+    <div class="es-grid-3 mb-4">
+        <div class="es-panel es-stat"><strong>@account.Balance</strong><span>Занятий осталось</span></div>
+        <div class="es-panel es-stat"><strong>@Count("attended")</strong><span>Посещено</span></div>
+        <div class="es-panel es-stat"><strong>@Count("missed")</strong><span>Пропущено</span></div>
+    </div>
+    <EsMessages Notice="@Notice" />
+    <section class="es-panel">
+        <h2>История занятий и пополнений</h2>
+        @if (account.History.Count == 0)
+        {
+            <EsEmpty Text="Записей пока нет." />
+        }
+        @foreach (var entry in account.History)
+        {
+            <div class="es-row flex-wrap" @key="entry.Id">
+                <div class="es-row__main">
+                    <small>@entry.Day.ToString("dd.MM.yyyy")</small>
+                    <h3>@Labels[entry.Kind]</h3>
+                    <span style="overflow-wrap:anywhere">@entry.Note</span>
+                </div>
+                @if (entry.VoidedAt != null)
+                {
+                    <span class="es-muted">Запись отменена</span>
+                }
+                else
+                {
+                    <span class="es-tag">@entry.Delta.ToString("+0;-0;0")</span>
+                    @if (account.Editable)
+                    {
+                        <button class="es-link" @onclick="() => Open(entry.Kind, entry)">Отменить запись</button>
+                    }
+                }
+            </div>
+        }
+    </section>
+}
+@if (editing)
+{
+    <EsModal Title="@(undo != null ? "Отменить запись?" : kind == "pack" ? "Новый абонемент" : "Посещаемость")" OnClose="Close">
+        <EsMessages Error="@Error" />
+        @if (undo != null)
+        {
+            <p>@Labels[undo.Kind] · @undo.Day.ToString("dd.MM.yyyy"). Баланс после отмены — @(account!.Balance - undo.Delta).</p>
+        }
+        else
+        {
+            @if (kind == "pack")
+            {
+                <label class="es-field">Количество занятий<input class="form-control" type="number" min="1" max="500" @bind="count" /></label>
+            }
+            else
+            {
+                <label class="es-field">Статус занятия
+                    <select class="form-select" @bind="kind">
+                        <option value="attended">Проведено · −1 занятие</option>
+                        <option value="missed">Пропуск · без списания</option>
+                        <option value="cancelled">Отмена · без списания</option>
+                    </select>
+                </label>
+            }
+            <label class="es-field">Дата<input class="form-control" type="date" @bind="day" /></label>
+            <label class="es-field">Комментарий для ученика<input class="form-control" maxlength="300" @bind="note" /></label>
+        }
+        <button class="es-btn" disabled="@busy" @onclick="Save">@(undo == null ? "Сохранить" : "Подтвердить отмену")</button>
+    </EsModal>
+}
+@code {
+    [Parameter] public string? StudentId { get; set; }
+    private static readonly Dictionary<string,string> Labels = new()
+        { ["pack"]="Абонемент", ["attended"]="Занятие проведено", ["missed"]="Пропуск", ["cancelled"]="Занятие отменено" };
+    private StudioAccount? account;
+    private StudioEntry? undo;
+    private Guid operation;
+    private string kind = "", note = "";
+    private int count;
+    private DateOnly day;
+    private bool editing, busy;
+    private int Count(string key) => account!.History.Count(x => x.Kind == key && x.VoidedAt == null);
+    protected override async Task LoadAsync() => account = await Studio.Account(StudentId ?? UserId);
+    private void Close() { if (!busy) editing = false; }
+    private void Open(string action, StudioEntry? entry = null)
+    {
+        ClearMessages();
+        kind = action;
+        undo = entry;
+        operation = Guid.NewGuid();
+        count = 8;
+        day = DateOnly.FromDateTime(NowLocal);
+        note = "";
+        editing = true;
+    }
+    private async Task Save()
+    {
+        if (busy || !editing) return;
+        busy = true;
+        try
+        {
+            if (Report(await Studio.Record(StudentId ?? UserId, operation, kind, count, day, note, undo?.Id), "История обновлена."))
+            {
+                editing = false;
+                await LoadAsync();
+            }
+        }
+        finally { busy = false; }
+    }
+}
