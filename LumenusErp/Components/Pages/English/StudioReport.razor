@@ -1,0 +1,74 @@
+@page "/english/report"
+@attribute [Authorize(Roles = StudioService.Admin)]
+@using Microsoft.EntityFrameworkCore
+@using System.Text
+@using System.Globalization
+@inject ApplicationDbContext Db
+@inject StudioService Studio
+<PageTitle>Отчёт по занятиям — English Studio</PageTitle>
+<EsHeading Title="Отчёт по занятиям" Text="По датам в журнале. Аннулированные записи исключены.">
+    <a class="es-link" href="english/admin">В админ-панель</a>
+</EsHeading>
+<form method="get" action="/english/report" class="es-toolbar">
+    <label class="es-field">С<input class="form-control" type="date" name="from" value="@From" required /></label>
+    <label class="es-field">По<input class="form-control" type="date" name="to" value="@To" required /></label>
+    <button class="es-btn" type="submit">Показать</button>
+    @if (csv != null)
+    {
+        <a class="es-btn es-btn--secondary" href="@csv" download="studio-@(From)-@(To).csv" data-enhance-nav="false">Скачать CSV</a>
+    }
+</form>
+@if (csv == null)
+{
+    <EsEmpty Text="Укажите корректные даты начала и конца периода." />
+}
+else
+{
+    <div class="es-panel es-table-wrap">
+        <table class="es-table">
+            <thead><tr>@foreach (var h in headers) { <th>@h</th> }</tr></thead>
+            <tbody>
+                @foreach (var row in rows)
+                {
+                    <tr><td>@row.Name</td>@foreach (var n in row.Counts) { <td>@n</td> }</tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+@code {
+    [CascadingParameter] private HttpContext Context { get; set; } = default!;
+    [SupplyParameterFromQuery(Name="from")] private string? From { get; set; }
+    [SupplyParameterFromQuery(Name="to")] private string? To { get; set; }
+    private readonly string[] headers = ["Ученик","На начало","Добавлено","Проведено","Пропуски","Отмены","На конец"];
+    private readonly List<(string Name,int[] Counts)> rows = new();
+    private string? csv;
+    private static string Cell(string text) => "\"'" + text.Replace("\"","\"\"").Replace("\r"," ").Replace("\n"," ") + "\"";
+    protected override async Task OnInitializedAsync()
+    {
+        Context.Response.Headers.CacheControl = "private, no-store";
+        var user = Context.User.FindFirstValue(ClaimTypes.NameIdentifier);
+        var zone = await Db.EnglishProfiles.Where(p => p.UserId == user).Select(p => p.TimeZone).SingleAsync();
+        var today = EnglishRoles.ToLocal(DateTime.UtcNow,EnglishRoles.FindTimeZone(zone));
+        From ??= today.ToString("yyyy-MM-01");
+        To ??= today.ToString("yyyy-MM-dd");
+        if (!DateOnly.TryParseExact(From,"yyyy-MM-dd",CultureInfo.InvariantCulture,DateTimeStyles.None,out var start) ||
+            !DateOnly.TryParseExact(To,"yyyy-MM-dd",CultureInfo.InvariantCulture,DateTimeStyles.None,out var end) || start > end) return;
+        var entries = await Db.StudioEntries.Where(e => e.VoidedAt == null && e.Day <= end)
+            .Select(e => new { e.StudentId,e.Day,e.Kind,e.Delta }).ToListAsync();
+        var byStudent = entries.ToLookup(e => e.StudentId);
+        foreach (var s in (await Studio.Overview()).Students)
+        {
+            var all = byStudent[s.Id];
+            var period = all.Where(e => e.Day >= start).ToList();
+            rows.Add((s.Name == s.Email ? s.Name : $"{s.Name} · {s.Email}", [
+                all.Where(e => e.Day < start).Sum(e => e.Delta), period.Where(e => e.Kind == "pack").Sum(e => e.Delta),
+                period.Count(e => e.Kind == "attended"), period.Count(e => e.Kind == "missed"),
+                period.Count(e => e.Kind == "cancelled"), all.Sum(e => e.Delta)]));
+        }
+        rows.Add(("Итого",Enumerable.Range(0,6).Select(i => rows.Sum(r => r.Counts[i])).ToArray()));
+        var text = new StringBuilder("\uFEFF").AppendLine(string.Join(";",headers));
+        foreach (var row in rows) text.AppendLine(Cell(row.Name) + ";" + string.Join(";",row.Counts));
+        csv = "data:text/csv;charset=utf-8;base64," + Convert.ToBase64String(Encoding.UTF8.GetBytes(text.ToString()));
+    }
+}
