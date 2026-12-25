@@ -52,6 +52,7 @@ builder.Services.AddSingleton<MediaService>();
 // English Studio: scoped — EnglishProfileService использует UserManager
 builder.Services.AddScoped<EnglishProfileService>();
 builder.Services.AddScoped<StudioService>();
+builder.Services.AddScoped<StudioDemo>();
 builder.Services.AddScoped<EnglishProgressService>();
 builder.Services.AddScoped<EnglishLessonService>();
 builder.Services.AddScoped<EnglishTestService>();
@@ -90,6 +91,13 @@ using (var scope = app.Services.CreateScope())
             if (!result.Succeeded) throw new InvalidOperationException($"Cannot create role {role}");
         }
     }
+}
+
+if (builder.Configuration["init-studio"] is { Length: > 0 } ownerId)
+{
+    await using var setup = app.Services.CreateAsyncScope();
+    await setup.ServiceProvider.GetRequiredService<StudioDemo>().Initialize(ownerId);
+    return;
 }
 
 app.UseExceptionHandler("/Error", createScopeForErrors: true);
