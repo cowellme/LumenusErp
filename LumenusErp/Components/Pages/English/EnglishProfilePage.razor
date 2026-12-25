@@ -1,4 +1,5 @@
 @page "/english/profile"
+@inject PasswordResetMail Mail
 @attribute [Authorize(Roles = EnglishRoles.Any)]
 @rendermode @(new InteractiveServerRenderMode(prerender: false))
 @inherits EnglishPageBase
@@ -60,6 +61,11 @@ else
                 <input type="checkbox" class="form-check-input" @bind="form.Reminders" />
                 <span class="form-check-label">Напоминания в кабинете за сутки до занятий и дедлайнов</span>
             </label>
+            <label class="form-check mb-3">
+                <input type="checkbox" class="form-check-input" @bind="form.EmailUpdates" />
+                <span class="form-check-label">Письма о записи, переносе и отмене занятия</span>
+                @if (!Mail.Enabled) { <small class="es-muted d-block">Отправка начнётся после подключения почты студии.</small> }
+            </label>
             <button type="button" class="es-btn" @onclick="SaveAsync">Сохранить</button>
         </div>
         <aside>
@@ -104,7 +110,7 @@ else
         form = new EnglishProfile
         {
             FirstName = Me.FirstName, LastName = Me.LastName, City = Me.City, TimeZone = Me.TimeZone, Level = Me.Level,
-            Goal = Me.Goal, Interests = Me.Interests, Bio = Me.Bio, WeeklyGoalMinutes = Me.WeeklyGoalMinutes, Reminders = Me.Reminders,
+            Goal = Me.Goal, Interests = Me.Interests, Bio = Me.Bio, WeeklyGoalMinutes = Me.WeeklyGoalMinutes, Reminders = Me.Reminders, EmailUpdates = Me.EmailUpdates,
         };
         if (!IsTeacher) teacher = await Profiles.GetTeacherProfileAsync(UserId);
     }

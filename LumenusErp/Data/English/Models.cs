@@ -29,6 +29,7 @@ public class EnglishProfile
     /// <summary>Недельная цель ученика, минут.</summary>
     public int WeeklyGoalMinutes { get; set; } = DefaultWeeklyGoal;
     public bool Reminders { get; set; } = true;
+    public bool EmailUpdates { get; set; }
 
     /// <summary>Преподаватель ученика; null — ученик ещё не привязан. У преподавателя всегда null.</summary>
     public string? TeacherId { get; set; }

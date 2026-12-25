@@ -71,6 +71,7 @@ builder.Services.AddIdentityCore<ApplicationUser>(options => options.SignIn.Requ
     .AddDefaultTokenProviders();
 
 builder.Services.AddSingleton<PasswordResetMail>();
+builder.Services.AddHostedService<BookingMail>();
 builder.Services.ConfigureApplicationCookie(options =>
 {
     options.LoginPath = "/english/login";

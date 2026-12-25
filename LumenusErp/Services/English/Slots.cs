@@ -63,11 +63,13 @@ public partial class EnglishScheduleService
         {
             foreach (var recipient in new[] { student, owner })
             {
-                var zone = EnglishRoles.FindTimeZone(await db.EnglishProfiles.Where(p => p.UserId == recipient).Select(p => p.TimeZone).SingleAsync());
+                var profile = await db.EnglishProfiles.Where(p => p.UserId == recipient).Select(p => new { p.TimeZone, p.EmailUpdates, p.User!.Email }).SingleAsync();
+                var zone = EnglishRoles.FindTimeZone(profile.TimeZone);
                 string When(StudioSlot s) => EnglishRoles.ToLocal(s.Start,zone).ToString("dd.MM.yyyy HH:mm");
                 var text = old == null ? $"Запись на занятие {When(next!)}" : next == null ?
                     $"Отмена занятия {When(old)}" : $"Перенос занятия с {When(old)} на {When(next)}";
-                db.Notices.Add(new StudioNotice { Id = Guid.NewGuid(), Created = DateTime.UtcNow, Recipient = recipient, Text = text });
+                db.Notices.Add(new StudioNotice { Id = Guid.NewGuid(), Created = DateTime.UtcNow, Recipient = recipient, Text = text,
+                    Attempts = profile.EmailUpdates && profile.Email != null && !profile.Email.EndsWith(".test", StringComparison.OrdinalIgnoreCase) ? 0 : 3 });
             }
         }
         await db.SaveChangesAsync();

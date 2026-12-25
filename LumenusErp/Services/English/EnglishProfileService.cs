@@ -61,6 +61,7 @@ public class EnglishProfileService(IDbContextFactory<ApplicationDbContext> dbFac
         p.Level = EnglishRoles.Clip(input.Level, 50);
         p.WeeklyGoalMinutes = input.WeeklyGoalMinutes;
         p.Reminders = input.Reminders;
+        p.EmailUpdates = input.EmailUpdates;
         await db.SaveChangesAsync(ct);
         return EnglishResult.Success;
     }

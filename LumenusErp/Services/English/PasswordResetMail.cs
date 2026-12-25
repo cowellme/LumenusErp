@@ -27,14 +27,20 @@ public sealed class PasswordResetMail(IConfiguration config, ILogger<PasswordRes
 
         // Never derive a password reset URL from the incoming Host header.
         var link = new Uri(new Uri(origin!), "/Account/ResetPassword?code=" + code);
+        await Deliver(email, "Смена пароля English Studio", $"Чтобы изменить пароль, откройте ссылку:\n{link}\n\nЕсли вы не запрашивали смену пароля, проигнорируйте письмо.");
+    }
+
+    public async Task<bool> Deliver(string email, string subject, string body)
+    {
+        if (!Enabled) return false;
         try
         {
             using var message = new MailMessage
             {
                 From = new MailAddress(from!, "English Studio"),
-                Subject = "Смена пароля English Studio",
+                Subject = subject,
                 BodyEncoding = Encoding.UTF8,
-                Body = $"Чтобы изменить пароль, откройте ссылку:\n{link}\n\nЕсли вы не запрашивали смену пароля, проигнорируйте письмо."
+                Body = body
             };
             message.To.Add(new MailAddress(email));
             using var smtp = new SmtpClient(host!, config.GetValue("Mail:Port", 587)) { EnableSsl = true };
@@ -42,10 +48,12 @@ public sealed class PasswordResetMail(IConfiguration config, ILogger<PasswordRes
                 smtp.Credentials = new NetworkCredential(config["Mail:User"], config["Mail:Password"]);
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
             await smtp.SendMailAsync(message, timeout.Token);
+            return true;
         }
         catch (Exception ex) when (ex is SmtpException or OperationCanceledException or FormatException or InvalidOperationException)
         {
-            logger.LogError("Password reset delivery failed ({Reason})", ex.GetType().Name);
+            logger.LogError("Mail delivery failed ({Reason})", ex.GetType().Name);
+            return false;
         }
     }
 
