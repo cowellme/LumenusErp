@@ -29,11 +29,11 @@
         </details>
     }
     <div class="es-grid-3">
-        @foreach (var section in Sections)
+        @foreach (var block in Sections)
         {
             <section class="es-panel">
-                <span class="es-tag es-tone-@section.Tone">@section.Title</span>
-                @foreach (var line in section.Items) { <div class="es-row">@line</div> }
+                <span class="es-tag es-tone-@block.Tone">@block.Title</span>
+                @foreach (var line in block.Items) { <div class="es-row">@line</div> }
             </section>
         }
     </div>
