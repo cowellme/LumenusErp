@@ -52,6 +52,7 @@ builder.Services.AddSingleton<MediaService>();
 // English Studio: scoped — EnglishProfileService использует UserManager
 builder.Services.AddScoped<EnglishProfileService>();
 builder.Services.AddScoped<StudioService>();
+builder.Services.AddSingleton<Classroom>();
 builder.Services.AddScoped<StudioDemo>();
 builder.Services.AddScoped<EnglishProgressService>();
 builder.Services.AddScoped<EnglishLessonService>();

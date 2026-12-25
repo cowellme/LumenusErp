@@ -21,6 +21,7 @@ else if (student is null || stats is null)
 else
 {
     <EsHeading Title="@student.DisplayName" Text="@($"{student.User?.Email}{(string.IsNullOrEmpty(student.City) ? "" : " · " + student.City)}")">
+        <a class="es-btn" href="english/class/@student.UserId">В класс</a>
         <a class="es-btn" href="english/balance/@student.UserId">Абонемент и посещаемость</a>
         <a class="es-btn es-btn--secondary" href="english/messages?with=@Uri.EscapeDataString(student.UserId)"><i class="bi bi-chat-dots"></i> Написать</a>
     </EsHeading>

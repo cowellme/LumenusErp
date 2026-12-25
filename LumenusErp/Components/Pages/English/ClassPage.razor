@@ -1,0 +1,102 @@
+@page "/english/class/{StudentId}"
+@attribute [Authorize(Roles = EnglishRoles.Any)]
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inherits EnglishPageBase
+@implements IAsyncDisposable
+@using System.Text.Json
+@inject Classroom Rooms
+@inject IJSRuntime JS
+<PageTitle>Онлайн-класс — English Studio</PageTitle>
+<EsHeading Title="Онлайн-класс" Text="Доска доступна вам двоим до выхода последнего участника." />
+<EsMessages Error="@Error"/>
+@if (key != default && Error == null)
+{
+    <section class="es-panel" @ref="root">
+        <div class="es-toolbar">
+            <span class="es-tag" data-state>Подключение…</span>
+            <label>Цвет <input type="color" value="#315d48" /></label>
+            <button class="es-btn es-btn--secondary" data-erase>Ластик</button>
+            <button class="es-link" data-clear>Очистить</button>
+            <a class="es-link" download="board.png" data-save>Сохранить PNG</a>
+        </div>
+        <canvas width="1440" height="760" style="width:100%;touch-action:none;border:1px solid #ccd9d1;border-radius:12px;cursor:crosshair"></canvas>
+        <div class="es-btn-row">
+            <button class="es-btn" data-call>Включить видеосвязь</button>
+            <button class="es-btn es-btn--secondary" data-mute hidden>Выключить микрофон</button>
+            <button class="es-btn es-btn--secondary" data-end hidden>Завершить</button>
+            <span class="es-muted" data-hint role="status"></span>
+        </div>
+        <div class="es-form-grid mt-3">
+            <video style="width:100%;border-radius:12px" playsinline autoplay muted hidden></video>
+            <video style="width:100%;border-radius:12px" playsinline autoplay hidden></video>
+        </div>
+    </section>
+}
+@code {
+    [Parameter] public string StudentId { get; set; } = "";
+    private (string Student,string Teacher) key;
+    private readonly Guid token = Guid.NewGuid();
+    private ElementReference root;
+    private IJSObjectReference? controls, module;
+    private DotNetObjectReference<ClassPage>? self;
+    private readonly CancellationTokenSource stop = new();
+    protected override async Task LoadAsync()
+    {
+        var teacher = await Rooms.Teacher(StudentId,UserId);
+        if (teacher == null) Error = "Нет доступа к этому классу.";
+        else key = (StudentId,teacher);
+    }
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (key == default || self != null || Error != null) return;
+        self = DotNetObjectReference.Create(this);
+        module = await JS.InvokeAsync<IJSObjectReference>("import","./js/classroom.js");
+        controls = await module.InvokeAsync<IJSObjectReference>("start",root,self,IsTeacher);
+        if (stop.IsCancellationRequested) return;
+        if (!Rooms.Join(key,token,UserId,Receive))
+        {
+            Error = "Класс уже открыт в другой вкладке.";
+            StateHasChanged();
+            return;
+        }
+        _ = CheckAccess(stop.Token);
+    }
+    private async Task CheckAccess(CancellationToken ct)
+    {
+        try
+        {
+            using var timer = new PeriodicTimer(TimeSpan.FromSeconds(10));
+            while (await timer.WaitForNextTickAsync(ct))
+            {
+                if (await Rooms.Teacher(key.Student,UserId) == key.Teacher) continue;
+                Rooms.Leave(key,token);
+                await InvokeAsync(async () => {
+                    if (controls != null) await controls.InvokeVoidAsync("close");
+                    Error = "Доступ к классу закрыт."; StateHasChanged();
+                });
+                break;
+            }
+        }
+        catch (OperationCanceledException) { }
+        catch (JSDisconnectedException) { }
+    }
+    [JSInvokable] public void Relay(JsonElement data) => Rooms.Send(key,token,data);
+    private void Receive(string data) => _ = InvokeAsync(async () =>
+    {
+        try { if (controls != null && !stop.IsCancellationRequested) await controls.InvokeVoidAsync("receive",data); }
+        catch (JSDisconnectedException) { }
+    });
+    public async ValueTask DisposeAsync()
+    {
+        stop.Cancel();
+        Rooms.Leave(key,token);
+        try
+        {
+            if (controls != null) { await controls.InvokeVoidAsync("close"); await controls.DisposeAsync(); }
+            if (module != null) await module.DisposeAsync();
+        }
+        catch (JSDisconnectedException) { }
+        self?.Dispose();
+        stop.Dispose();
+    }
+}

@@ -88,6 +88,7 @@ else
 {
     <EsHeading Eyebrow="@EnglishText.TodayHeader(NowLocal)" Title="@($"Кабинет ученика: {Me.FirstName} ✦")"
                Text="Твой прогресс, последние занятия, задания и регулярность обучения.">
+        @if (Me.TeacherId != null) { <a class="es-btn" href="english/class/@UserId">В класс</a> }
         <div class="es-streak"><i class="bi bi-fire fs-4"></i><strong>@stats!.Streak @EnglishText.Plural(stats.Streak, "день", "дня", "дней")</strong><small>серия занятий</small></div>
     </EsHeading>
 
