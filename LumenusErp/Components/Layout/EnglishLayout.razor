@@ -23,6 +23,9 @@
             <div class="es-workspace">@(isTeacher ? "КАБИНЕТ ПРЕПОДАВАТЕЛЯ" : "ТВОЁ ПРОСТРАНСТВО РОСТА")</div>
             <nav>
                 <ul class="es-nav">
+                    <AuthorizeView Roles="@StudioService.Admin">
+                        <li><NavLink class="es-nav__link" href="english/admin"><i class="bi bi-grid"></i>Админ-панель</NavLink></li>
+                    </AuthorizeView>
                     @foreach (var (href, label, icon, divider) in isTeacher ? TeacherNav : StudentNav)
                     {
                         <li>

@@ -58,7 +58,9 @@ else
         </div>
     }
 
-    <div class="es-panel">
+    @if (admin)
+    {
+    <div class="es-panel" id="bookings">
         <h2>Заявки с сайта</h2>
         <p class="es-muted es-small">Заявки на пробный урок с публичной страницы English Studio.</p>
         @if (bookings.Count == 0)
@@ -79,6 +81,7 @@ else
             </div>
         }
     </div>
+    }
 }
 
 @if (adding)
@@ -96,7 +99,7 @@ else
     private List<EnglishStudentCard> students = new();
     private List<EnglishBooking> bookings = new();
     private string search = "", email = "";
-    private bool adding;
+    private bool adding, admin;
 
     private IEnumerable<EnglishStudentCard> Filtered => students.Where(s => search.Length == 0
         || s.Profile.DisplayName.Contains(search, StringComparison.OrdinalIgnoreCase)
@@ -105,7 +108,8 @@ else
     protected override async Task LoadAsync()
     {
         students = await Profiles.ListStudentsAsync(UserId);
-        bookings = await Profiles.ListBookingsAsync();
+        admin = (await AuthProvider.GetAuthenticationStateAsync()).User.IsInRole(StudioService.Admin);
+        if (admin) bookings = await Profiles.ListBookingsAsync();
     }
 
     private void StartAdd()
@@ -124,6 +128,7 @@ else
 
     private async Task SetHandledAsync(EnglishBooking b, bool handled)
     {
+        if (!admin) return;
         await Profiles.SetBookingHandledAsync(b.Id, handled);
         b.Handled = handled;
     }

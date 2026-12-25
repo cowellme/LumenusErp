@@ -1,0 +1,119 @@
+@page "/english/admin"
+@page "/admin"
+@attribute [Authorize(Roles = StudioService.Admin)]
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inherits EnglishPageBase
+@inject StudioService Studio
+
+<PageTitle>Управление студией — English Studio</PageTitle>
+<EsHeading Eyebrow="Администратор" Title="Управление студией">
+    <a class="es-btn es-btn--secondary" href="status">Статус и тестовые входы</a>
+    <button class="es-btn" @onclick="NewUser">Создать аккаунт</button>
+</EsHeading>
+@if (data != null)
+{
+    <div class="es-grid-4 mb-4">
+        <div class="es-panel es-stat"><strong>@data.Students.Count</strong><span>Учеников</span></div>
+        <div class="es-panel es-stat"><strong>@data.Teachers.Count</strong><span>Преподавателей</span></div>
+        <div class="es-panel es-stat"><strong>@data.Students.Count(s => s.Balance == 0)</strong><span>Без занятий на балансе</span></div>
+        <a class="es-panel es-stat text-decoration-none" href="english/students#bookings"><strong>@data.OpenBookings</strong><span>Новых заявок ↗</span></a>
+    </div>
+    <EsMessages Notice="@Notice" />
+    <div class="es-toolbar">
+        <div class="es-seg">
+            <button class="@(!teachers ? "active" : "")" @onclick="() => teachers = false">Ученики</button>
+            <button class="@(teachers ? "active" : "")" @onclick="() => teachers = true">Преподаватели</button>
+        </div>
+        <input class="form-control" style="max-width:260px" placeholder="Имя или почта" @bind="query" @bind:event="oninput" />
+        @if (!teachers)
+        {
+            <select class="form-select" style="max-width:240px" aria-label="Фильтр учеников" @bind="filter">
+                <option value="">Все ученики</option>
+                <option value="empty">Баланс исчерпан</option>
+                <option value="free">Без преподавателя</option>
+                @foreach (var t in data.Teachers) { <option value="@t.Id">@t.Name</option> }
+            </select>
+        }
+    </div>
+    <div class="es-panel es-table-wrap">
+        <table class="es-table">
+            <thead><tr><th>Имя и почта</th>
+                @if (teachers) { <th>Ученики</th> }
+                else { <th>Преподаватель</th><th>Осталось</th><th>Посещения / пропуски</th><th>Журнал</th> }
+            </tr></thead>
+            <tbody>
+            @foreach (var p in Filtered)
+            {
+                <tr>
+                    <td><b>@p.Name</b><br /><small class="es-muted">@p.Email</small></td>
+                    @if (teachers)
+                    {
+                        <td><button class="es-link" @onclick="() => ShowStudents(p.Id)">Показать · @data.Students.Count(s => s.TeacherId == p.Id)</button></td>
+                    }
+                    else
+                    {
+                        <td><button class="es-link" @onclick="() => Edit(p)">@(data.Teachers.FirstOrDefault(t => t.Id == p.TeacherId)?.Name ?? "Назначить") <i class="bi bi-pencil"></i></button></td>
+                        <td><span class="es-tag @(p.Balance == 0 ? "es-tone-peach" : "es-tone-mint")">@p.Balance</span></td>
+                        <td>@p.Attended / @p.Missed</td>
+                        <td><a class="es-link" href="english/balance/@p.Id">Абонемент ↗</a></td>
+                    }
+                </tr>
+            }
+            </tbody>
+        </table>
+        @if (!Filtered.Any()) { <EsEmpty Text="Нет подходящих аккаунтов." /> }
+    </div>
+    @if (dialog)
+    {
+        <EsModal Title="@(selected == null ? "Создать аккаунт" : selected.Name)" OnClose="Close">
+            <EsMessages Error="@Error" />
+            @if (selected == null)
+            {
+                <label class="es-field">Роль<select class="form-select" @bind="role"><option value="Student">Ученик</option><option value="Teacher">Преподаватель</option></select></label>
+                <label class="es-field">Имя<input class="form-control" @bind="name" maxlength="100" /></label>
+                <label class="es-field">Почта<input class="form-control" type="email" @bind="email" autocomplete="off" /></label>
+                <label class="es-field">Пароль<input class="form-control" type="password" @bind="password" autocomplete="new-password" /></label>
+                <p class="es-muted">От 10 символов, заглавная и строчная буквы, цифра и знак. Передайте пароль лично. Его можно сменить в профиле.</p>
+            }
+            else
+            {
+                <label class="es-field">Преподаватель<select class="form-select" @bind="next">
+                    <option value="">Без преподавателя</option>
+                    @foreach (var t in data.Teachers) { <option value="@t.Id">@t.Name · @t.Email</option> }
+                </select></label>
+                <p>При переводе ученик выйдет из прежних групп. Баланс и история занятий сохранятся.</p>
+            }
+            <button class="es-btn" disabled="@busy" @onclick="Save">Сохранить</button>
+        </EsModal>
+    }
+}
+@code {
+    private StudioOverview? data;
+    private StudioPerson? selected;
+    private bool teachers, dialog, busy;
+    private string query = "", filter = "", next = "", role = "", name = "", email = "", password = "";
+    private IEnumerable<StudioPerson> Filtered => (teachers ? data!.Teachers : data!.Students)
+        .Where(p => teachers || filter == "" || filter == p.TeacherId || filter == "empty" && p.Balance == 0 || filter == "free" && p.TeacherId == null)
+        .Where(p => (p.Name + " " + p.Email).Contains(query.Trim(), StringComparison.OrdinalIgnoreCase));
+    protected override async Task LoadAsync() => data = await Studio.Overview();
+    private void ShowStudents(string id) { filter = id; query = ""; teachers = false; }
+    private void Edit(StudioPerson p) { selected = p; next = p.TeacherId ?? ""; ClearMessages(); dialog = true; }
+    private void NewUser() { selected = null; name = email = password = ""; role = teachers ? "Teacher" : "Student"; ClearMessages(); dialog = true; }
+    private void Close() { if (!busy) { dialog = false; password = ""; } }
+    private async Task Save()
+    {
+        if (busy) return;
+        busy = true;
+        try
+        {
+            var result = selected == null ? await Studio.Create(name, email, password, role)
+                : await Studio.Assign(selected.Id, selected.TeacherId, next == "" ? null : next);
+            if (!Report(result, selected == null ? "Аккаунт создан." : "Назначение сохранено.")) return;
+            if (selected == null) teachers = role == EnglishRoles.Teacher;
+            password = query = filter = "";
+            dialog = false;
+            await LoadAsync();
+        }
+        finally { busy = false; }
+    }
+}
