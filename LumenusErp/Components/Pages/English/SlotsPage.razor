@@ -1,0 +1,92 @@
+@page "/english/slots"
+@attribute [Authorize(Roles = EnglishRoles.Any)]
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inherits EnglishPageBase
+@inject EnglishScheduleService Schedule
+@inject IDbContextFactory<ApplicationDbContext> Factory
+@using Microsoft.EntityFrameworkCore
+<PageTitle>Запись на занятия</PageTitle>
+<EsHeading Title="Запись на занятия" Text="@($"Время в часовом поясе {Tz.Id}")">
+    <a class="es-link" href="english/calendar">Календарь</a>
+</EsHeading>
+<EsMessages Error="@Error" Notice="@Notice"/>
+@if (IsTeacher)
+{
+    <div class="es-panel mb-3">
+        <h2>Открыть время для записи</h2>
+        <div class="es-form-grid">
+            <label class="es-field">Дата и время<input class="form-control" type="datetime-local" @bind="start"/></label>
+            <label class="es-field">Минуты<input class="form-control" type="number" min="10" max="240" @bind="minutes"/></label>
+        </div>
+        <button class="es-btn" disabled="@busy" @onclick="Publish">Открыть запись</button>
+    </div>
+}
+@if (moving != null)
+{
+    <div class="es-panel mb-3">Выберите новое время вместо @When(moving) <button class="es-link" @onclick="() => moving = null">Не переносить</button></div>
+}
+<div class="es-panel">
+    <h2>Ближайшие занятия и свободное время</h2>
+    @if (Loaded && slots.Count == 0) { <EsEmpty Text="Свободного времени и записей пока нет." /> }
+    @foreach (var slot in slots)
+    {
+        <div class="es-row flex-wrap" @key="slot.Id">
+            <div class="es-row__main"><b>@When(slot) — @Local(slot.End).ToString("HH:mm")</b>
+                <div>@(slot.StudentId == null ? "Свободно" : IsTeacher ? names.GetValueOrDefault(slot.StudentId) : "Вы записаны")</div>
+            </div>
+            @if (slot.StudentId != null)
+            {
+                <a class="es-link" href="english/class/@slot.StudentId">В класс</a>
+                <button class="es-btn es-btn--secondary" @onclick="() => moving = slot">Перенести</button>
+            }
+            @if (slot.StudentId == null && (moving != null || !IsTeacher))
+            {
+                <button disabled="@busy" class="es-btn" @onclick="() => Change(moving,slot)">@(moving == null ? "Записаться" : "Перенести сюда")</button>
+            }
+            else
+            {
+                <button class="es-link" @onclick="() => cancel = slot">@(slot.StudentId == null ? "Закрыть окно" : "Отменить")</button>
+            }
+        </div>
+    }
+</div>
+@if (cancel != null)
+{
+    <EsModal Title="Подтвердите отмену" OnClose="() => cancel = null">
+        <p>@When(cancel) · @(cancel.StudentId == null ? "Время исчезнет из записи." : "Время снова станет свободным.")</p>
+        <button class="es-btn" disabled="@busy" @onclick="() => Change(cancel,null)">Подтвердить</button>
+    </EsModal>
+}
+@if (news.Count > 0)
+{
+    <section class="es-panel mt-3"><h2>Изменения расписания</h2>
+        @foreach (var n in news) { <div class="es-row">@n.Text</div> }
+    </section>
+}
+@code {
+    private List<StudioSlot> slots = new();
+    private List<StudioNotice> news = new();
+    private Dictionary<string,string> names = new();
+    private StudioSlot? moving, cancel;
+    private DateTime start;
+    private int minutes = 60;
+    private bool busy;
+    private string When(StudioSlot s) => Local(s.Start).ToString("dd.MM.yyyy HH:mm");
+    protected override async Task LoadAsync()
+    {
+        if (start == default) start = NowLocal.Date.AddDays(1).AddHours(16);
+        slots = await Schedule.Available(UserId, IsTeacher);
+        if (IsTeacher) names = (await Profiles.ListStudentsAsync(UserId)).ToDictionary(x => x.Profile.UserId,x => x.Profile.DisplayName);
+        await using var db = await Factory.CreateDbContextAsync();
+        news = await db.Notices.Where(x => x.Recipient == UserId).OrderByDescending(x => x.Created).Take(12).ToListAsync();
+    }
+    private Task Publish() => Run(() => Schedule.Publish(UserId,start,minutes,Tz));
+    private Task Change(StudioSlot? from, StudioSlot? to) => Run(() => Schedule.Change(UserId,IsTeacher,from?.Id,to?.Id,from?.StudentId));
+    private async Task Run(Func<Task<EnglishResult>> action)
+    {
+        if (busy) return;
+        busy = true;
+        try { Report(await action(),"Расписание обновлено."); cancel = moving = null; await LoadAsync(); }
+        finally { busy = false; }
+    }
+}

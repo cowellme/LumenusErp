@@ -8,6 +8,7 @@
 
 <EsHeading Title="@(IsTeacher ? "Расписание" : "Календарь")"
            Text="@(IsTeacher ? "Занятия, разговорные клубы и сроки заданий ваших учеников." : "Занятия, дедлайны и твои личные планы.")">
+    <a class="es-btn es-btn--secondary" href="english/slots">Запись на занятия</a>
     <button type="button" class="es-btn" @onclick="() => EditAsync(null, NowLocal.Date.AddHours(18))"><i class="bi bi-plus-lg"></i> Событие</button>
 </EsHeading>
 

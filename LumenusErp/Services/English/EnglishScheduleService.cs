@@ -9,7 +9,7 @@ public record EnglishCalendarItem(Guid? EventId, string Title, string Kind, Date
 /// <summary>
 /// Расписание: события преподавателя (ученику, группе или всем ученикам), личные события ученика и сроки домашних заданий.
 /// </summary>
-public class EnglishScheduleService(IDbContextFactory<ApplicationDbContext> dbFactory)
+public partial class EnglishScheduleService(IDbContextFactory<ApplicationDbContext> dbFactory)
 {
     /// <summary>События и дедлайны пользователя в интервале [fromUtc, toUtc).</summary>
     public async Task<List<EnglishCalendarItem>> ListAsync(string userId, bool isTeacher, DateTime fromUtc, DateTime toUtc, CancellationToken ct = default, bool pendingOnly = false)
@@ -53,6 +53,10 @@ public class EnglishScheduleService(IDbContextFactory<ApplicationDbContext> dbFa
                 items.AddRange(due.Select(h => Deadline(h, "Домашнее задание")));
             }
         }
+        var booked = await db.Slots.Where(x => x.Start >= fromUtc && x.Start < toUtc && x.StudentId != null &&
+            (isTeacher ? x.TeacherId == userId : x.StudentId == userId)).ToListAsync(ct);
+        items.AddRange(booked.Select(x => new EnglishCalendarItem(x.Id, "Индивидуальное занятие", "Бронь", x.Start,
+            (int)(x.End - x.Start).TotalMinutes, "/english/class/" + (isTeacher ? x.StudentId : userId), "", "Онлайн", false)));
         return items.OrderBy(i => i.StartsAt).ToList();
     }
 
@@ -76,6 +80,13 @@ public class EnglishScheduleService(IDbContextFactory<ApplicationDbContext> dbFa
         if (link.Length > 0 && !EnglishLessonService.IsHttpUrl(link)) return new("Ссылка должна начинаться с http:// или https://.");
 
         await using var db = await dbFactory.CreateDbContextAsync(ct);
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        await Lock(db,userId);
+        if (tz.IsInvalidTime(startLocal)) return new("Проверьте время.");
+        var start = EnglishRoles.ToUtc(startLocal, tz);
+        var end = start.AddMinutes(Math.Clamp(input.DurationMinutes, 5, 600));
+        if (await db.Slots.AnyAsync(x => (x.TeacherId == userId || x.StudentId == userId) && x.Start < end && x.End > start, ct))
+            return new("Время пересекается с окном записи.");
         string? studentId = null;
         Guid? groupId = null;
         if (isTeacher)
@@ -112,6 +123,7 @@ public class EnglishScheduleService(IDbContextFactory<ApplicationDbContext> dbFa
         e.StudentId = studentId;
         e.GroupId = groupId;
         await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
         return EnglishResult.Success;
     }
 

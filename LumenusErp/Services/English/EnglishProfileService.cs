@@ -155,10 +155,12 @@ public class EnglishProfileService(IDbContextFactory<ApplicationDbContext> dbFac
     public async Task<bool> RemoveStudentAsync(string teacherId, string studentId, CancellationToken ct = default)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
-        if (!await IsStudentOfAsync(db, teacherId, studentId, ct)) return false;
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        if (await db.EnglishProfiles.Where(p => p.UserId == studentId && p.TeacherId == teacherId)
+            .ExecuteUpdateAsync(s => s.SetProperty(p => p.TeacherId, (string?)null), ct) != 1) return false;
+        await db.Slots.Where(x => x.StudentId == studentId && x.Start > DateTime.UtcNow).ExecuteUpdateAsync(s => s.SetProperty(x => x.StudentId, (string?)null),ct);
         await db.EnglishGroupMembers.Where(m => m.StudentId == studentId && m.Group!.TeacherId == teacherId).ExecuteDeleteAsync(ct);
-        await db.EnglishProfiles.Where(p => p.UserId == studentId)
-            .ExecuteUpdateAsync(s => s.SetProperty(p => p.TeacherId, (string?)null), ct);
+        await tx.CommitAsync(ct);
         return true;
     }
 

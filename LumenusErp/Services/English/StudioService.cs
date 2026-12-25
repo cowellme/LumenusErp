@@ -64,6 +64,7 @@ public class StudioService(IDbContextFactory<ApplicationDbContext> factory, Auth
         if (await db.EnglishProfiles.Where(p => p.UserId == id && p.TeacherId == previous)
             .ExecuteUpdateAsync(s => s.SetProperty(p => p.TeacherId, next)) != 1)
             return new("Преподаватель уже изменён. Обновите страницу.");
+        await db.Slots.Where(x => x.StudentId == id && x.Start > DateTime.UtcNow).ExecuteUpdateAsync(s => s.SetProperty(x => x.StudentId, (string?)null));
         await db.EnglishGroupMembers.Where(m => m.StudentId == id).ExecuteDeleteAsync();
         await tx.CommitAsync();
         return EnglishResult.Success;
