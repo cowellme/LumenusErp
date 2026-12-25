@@ -10,6 +10,7 @@ namespace LumenusErp.Data
         public DbSet<MediaFile> MediaFiles => Set<MediaFile>();
 
         // English Studio
+        public DbSet<StudioEntry> StudioEntries => Set<StudioEntry>();
         public DbSet<EnglishProfile> EnglishProfiles => Set<EnglishProfile>();
         public DbSet<EnglishGroup> EnglishGroups => Set<EnglishGroup>();
         public DbSet<EnglishGroupMember> EnglishGroupMembers => Set<EnglishGroupMember>();
@@ -35,6 +36,13 @@ namespace LumenusErp.Data
         protected override void OnModelCreating(ModelBuilder builder)
         {
             base.OnModelCreating(builder);
+            builder.Entity<StudioEntry>(e =>
+            {
+                e.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.StudentId).OnDelete(DeleteBehavior.Restrict);
+                e.HasIndex(x => new { x.StudentId, x.Day });
+                e.Property(x => x.Note).HasMaxLength(300);
+                e.Property(x => x.Kind).HasMaxLength(24);
+            });
 
             builder.Entity<ApplicationUser>();
 

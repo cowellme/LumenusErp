@@ -51,6 +51,7 @@ if (!string.IsNullOrWhiteSpace(keysPath))
 builder.Services.AddSingleton<MediaService>();
 // English Studio: scoped — EnglishProfileService использует UserManager
 builder.Services.AddScoped<EnglishProfileService>();
+builder.Services.AddScoped<StudioService>();
 builder.Services.AddScoped<EnglishProgressService>();
 builder.Services.AddScoped<EnglishLessonService>();
 builder.Services.AddScoped<EnglishTestService>();
@@ -81,7 +82,7 @@ using (var scope = app.Services.CreateScope())
     var roleManager = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole>>();
     await dbContext.Database.MigrateAsync();
 
-    foreach (var role in new[] { EnglishRoles.Teacher, EnglishRoles.Student })
+    foreach (var role in new[] { EnglishRoles.Teacher, EnglishRoles.Student, StudioService.Admin })
     {
         if (!await roleManager.RoleExistsAsync(role))
         {
