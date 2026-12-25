@@ -88,6 +88,23 @@ with sync_playwright() as pw:
     parent.get_by_text("Попросите администратора").wait_for()
     print("Family scope and revocation OK")
 
+    teacher.goto(base + "balance/" + student_id)
+    click(teacher, "Добавить абонемент")
+    click(teacher, "Сохранить")
+    teacher.get_by_text("История обновлена.").wait_for()
+    click(teacher, "Отметить занятие")
+    click(teacher, "Сохранить")
+    teacher.get_by_text("Занятие проведено").wait_for()
+    teacher.goto(base + "report")
+    row = teacher.locator("tbody tr").filter(has_text=student_email)
+    assert row.locator("td").all_inner_texts()[1:] == ["0","8","1","0","0","7"]
+    with teacher.expect_download() as downloaded:
+        teacher.get_by_text("Скачать CSV").click()
+    assert student_email + '";0;8;1;0;0;7' in downloaded.value.path().read_text()
+    student.goto(base + "report")
+    assert student.url.endswith("/home")
+    print("Report totals, CSV and access control OK")
+
     for p in (teacher, student):
         p.goto(base + "class/" + student_id)
         p.locator("canvas").wait_for()
