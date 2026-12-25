@@ -459,3 +459,16 @@
 .es-landing details { border-bottom: 1px solid #eef2ee; padding: 12px 0; }
 .es-landing summary { cursor: pointer; font-weight: 600; }
 .es-landing footer { text-align: center; color: var(--es-muted); font-size: 13px; margin-top: 40px; }
+
+.es-role-cards .es-parent-entry {
+    grid-column: 1 / -1;
+    order: 1;
+    flex-direction: row;
+    justify-content: center;
+    padding: 12px;
+}
+.es-role-cards .es-parent-entry i { font-size: 19px; }
+@media (max-width: 480px) {
+    .es-role-cards { grid-template-columns: minmax(0,1fr); }
+    .es-role-card { padding: 12px; }
+}

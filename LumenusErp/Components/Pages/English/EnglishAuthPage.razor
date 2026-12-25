@@ -76,7 +76,7 @@
                 </a>
                 @if (Mode == "login")
                 {
-                    <a class="es-role-card" href="english/login?role=parent"><i class="bi bi-people"></i><strong>Войти как родитель</strong></a>
+                    <a class="es-role-card es-parent-entry" href="english/login?role=parent"><i class="bi bi-people"></i><strong>Войти как родитель</strong></a>
                 }
                 @if (Mode != "register" || TeacherSignupAllowed)
                 {
@@ -116,7 +116,7 @@
                 }
                 <label class="es-field">Почта
                     <InputText @bind-Value="Input.Email" type="email" class="form-control" autocomplete="username"
-                               placeholder="@(Role == "teacher" ? "teacher@example.com" : "student@example.com")" />
+                               placeholder="@(Role + "@example.com")" />
                 </label>
                 <label class="es-field">Пароль
                     <InputText @bind-Value="Input.Password" type="password" class="form-control"
@@ -248,9 +248,7 @@
         }
         if (!await UserManager.IsInRoleAsync(user, roleName))
         {
-            errorMessage = Role == "teacher"
-                ? "Этот аккаунт не зарегистрирован как преподаватель. Войдите как ученик."
-                : "Этот аккаунт не зарегистрирован как ученик. Войдите как преподаватель.";
+            errorMessage = "Роль не совпадает с аккаунтом. Нажмите «изменить» и выберите свою роль.";
             return;
         }
         var result = await SignInManager.PasswordSignInAsync(user, Input.Password, isPersistent: true, lockoutOnFailure: false);
